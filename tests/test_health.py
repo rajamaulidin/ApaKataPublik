@@ -98,3 +98,34 @@ def test_production_env_configures_postgres_and_redis(monkeypatch):
 def test_production_without_secret_key_raises(monkeypatch):
     with pytest.raises(ImproperlyConfigured):
         _load_settings_module(monkeypatch, {"DJANGO_DEBUG": "False"})
+
+
+def test_production_with_empty_secret_key_raises(monkeypatch):
+    with pytest.raises(ImproperlyConfigured):
+        _load_settings_module(
+            monkeypatch,
+            {"DJANGO_DEBUG": "False", "DJANGO_SECRET_KEY": ""},
+        )
+
+
+def test_docker_compose_secret_key_has_empty_fallback():
+    import yaml
+
+    compose_path = Path(__file__).resolve().parent.parent / "docker-compose.yml"
+    compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    for service_name in ("web", "worker", "beat"):
+        env = compose["services"][service_name]["environment"]
+        assert env["DJANGO_SECRET_KEY"] == "${DJANGO_SECRET_KEY:-}"
+
+
+def test_requirements_are_exactly_pinned():
+    req_path = Path(__file__).resolve().parent.parent / "requirements.txt"
+    lines = [
+        line.strip()
+        for line in req_path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert lines
+    for line in lines:
+        assert "==" in line, f"Expected exact pin (==) in requirements.txt: {line}"
+

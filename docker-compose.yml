@@ -1,5 +1,5 @@
 x-app-env: &app-env
-  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-compose-secret-key}
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
   DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
   DATABASE_URL: ${DATABASE_URL:-postgres://apakata:apakata_dev_password@db:5432/apakata_publik}
