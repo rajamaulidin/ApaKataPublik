@@ -75,11 +75,20 @@ def verify_doku_signature(
         raw_body=raw_body,
         secret_key=secret_key,
     )
-    return hmac.compare_digest(expected_signature, str(provided_signature))
+    try:
+        provided_bytes = str(provided_signature).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return hmac.compare_digest(expected_signature.encode("utf-8"), provided_bytes)
 
 
 def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
     """Create a QRIS-only DOKU Checkout v1 session, persist payment_url, and return it."""
+    client_id = settings.DOKU_CLIENT_ID
+    secret_key = settings.DOKU_SECRET_KEY
+    if not client_id or not secret_key:
+        raise DokuError("DOKU credentials are not configured")
+
     package = PACKAGES.get(order.package_code, {})
     customer_name = (order.user.get_full_name() or order.user.username or "Pengguna ApaKataPublik")[:50]
     customer_email = order.user.email or f"user-{order.user_id}@apakata.local"
@@ -112,8 +121,6 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
     raw_body_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     request_id = str(uuid.uuid4())
     request_timestamp = timezone.now().astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    client_id = settings.DOKU_CLIENT_ID
-    secret_key = settings.DOKU_SECRET_KEY
 
     _, signature = generate_doku_signature(
         client_id=client_id,
@@ -136,12 +143,24 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
     response = requests.post(endpoint, data=raw_body_bytes, headers=headers, timeout=15)
     response.raise_for_status()
 
-    data = response.json()
-    payment_url = (
-        data.get("response", {}).get("payment", {}).get("url")
-        or data.get("payment", {}).get("url")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise DokuError("DOKU Checkout returned invalid JSON") from exc
+
+    if not isinstance(data, dict):
+        raise DokuError("DOKU Checkout response must be a JSON object")
+
+    response_obj = data.get("response")
+    nested_payment = response_obj.get("payment") if isinstance(response_obj, dict) else None
+    top_payment = data.get("payment")
+    payment_obj = (
+        nested_payment
+        if isinstance(nested_payment, dict)
+        else (top_payment if isinstance(top_payment, dict) else None)
     )
-    if not payment_url:
+    payment_url = payment_obj.get("url") if isinstance(payment_obj, dict) else None
+    if not isinstance(payment_url, str) or not payment_url.strip():
         raise DokuError("DOKU Checkout response did not include payment.url")
 
     order.payment_url = payment_url

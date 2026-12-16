@@ -520,3 +520,131 @@ def test_active_job_polls_every_3s_and_history_lists_user_jobs(client):
     history_html = history_resp.content.decode("utf-8")
     assert "Video Sedang Diproses" in history_html
     assert "App Milik Orang Lain" not in history_html
+
+
+@pytest.mark.django_db
+def test_create_job_broker_failure_marks_failed_refunds_quota_and_redirects(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("broker_fail_user", free_trial_used=True, credit_balance=1)
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video Broker Fail",
+            error_message=None,
+        ),
+    )
+
+    def raise_broker_error(_job_id):
+        raise RuntimeError("Redis down")
+
+    monkeypatch.setattr(dashboard_views.run_analysis_job, "delay", raise_broker_error)
+
+    resp = client.post(
+        "/jobs/create/",
+        {
+            "source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "sort_order": "NEWEST",
+        },
+    )
+    assert resp.status_code == 302
+
+    job = AnalysisJob.objects.get(user=user)
+    assert resp["Location"] == f"/jobs/{job.id}/"
+    assert job.status == AnalysisJob.Status.FAILED
+    assert "Redis down" in job.error_message
+    assert job.refunded_at is not None
+
+    user.refresh_from_db()
+    assert user.credit_balance == 1
+    assert CreditLedger.objects.filter(
+        user=user,
+        job_id=job.id,
+        reason=CreditLedger.Reason.CONSUME,
+        delta=-1,
+    ).exists()
+    assert CreditLedger.objects.filter(
+        user=user,
+        job_id=job.id,
+        reason=CreditLedger.Reason.REFUND,
+        delta=1,
+    ).exists()
+
+    detail_resp = client.get(resp["Location"])
+    assert detail_resp.status_code == 200
+    detail_html = detail_resp.content.decode("utf-8")
+    assert "dikembalikan" in detail_html.lower()
+
+
+@pytest.mark.django_db
+def test_create_job_fails_closed_on_invalid_url_even_if_probe_passes(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("fail_closed_url_user", free_trial_used=False, credit_balance=0)
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Spoofed Probe",
+            error_message=None,
+        ),
+    )
+
+    resp = client.post(
+        "/jobs/create/",
+        {"source_url": "javascript:alert(1)", "sort_order": "NEWEST"},
+    )
+    assert resp.status_code == 302
+    assert resp["Location"] == "/"
+    assert AnalysisJob.objects.filter(user=user).count() == 0
+
+    user.refresh_from_db()
+    assert user.free_trial_used is False
+
+
+@pytest.mark.django_db
+def test_job_detail_safe_source_url_rejects_javascript_uri(client):
+    owner = _make_user("safe_url_owner")
+    unsafe_job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="javascript:alert(1)",
+        source_id="dQw4w9WgXcQ",
+        source_title="Unsafe URL Job",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+    )
+    safe_job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Safe URL Job",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+    )
+
+    client.force_login(owner)
+    unsafe_resp = client.get(f"/jobs/{unsafe_job.id}/")
+    assert unsafe_resp.status_code == 200
+    assert unsafe_resp.context["safe_source_url"] == ""
+    assert 'href="javascript:' not in unsafe_resp.content.decode("utf-8").lower()
+
+    safe_resp = client.get(f"/jobs/{safe_job.id}/")
+    assert safe_resp.status_code == 200
+    assert safe_resp.context["safe_source_url"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    assert 'href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"' in safe_resp.content.decode("utf-8")
+

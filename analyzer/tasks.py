@@ -47,6 +47,33 @@ def _update_stage(job: AnalysisJob, status: str, progress_percent: int, **fields
     job.save(update_fields=["status", "progress_percent", *fields.keys()])
 
 
+def fail_and_refund_job(
+    job: AnalysisJob,
+    exc: Exception,
+    *,
+    context_label: str = "Analysis job",
+) -> bool:
+    """Mark job FAILED with sanitized error, idempotently refund quota, and stamp refunded_at."""
+    clean_error = _format_error_message(exc)
+    logger.error("%s %s failed: %s", context_label, job.id, clean_error)
+    job.status = AnalysisJob.Status.FAILED
+    job.error_message = clean_error
+    job.save(update_fields=["status", "error_message"])
+    try:
+        refunded = refund_quota_for_job(
+            user_id=job.user_id,
+            quota_source=job.quota_source,
+            job_id=job.id,
+        )
+    except Exception:
+        logger.exception("Auto-refund failed for job %s", job.id)
+        return False
+    if refunded:
+        job.refunded_at = timezone.now()
+        job.save(update_fields=["refunded_at"])
+    return refunded
+
+
 @shared_task
 def run_analysis_job(job_id: str) -> str:
     """Execute crawl -> preprocess -> label -> asset generation for an AnalysisJob with auto-refund on failure."""
@@ -81,6 +108,8 @@ def run_analysis_job(job_id: str) -> str:
             max_comments=job.max_comments,
             progress_cb=_on_crawl_progress,
         )
+        if not raw_records:
+            raise RuntimeError("Tidak ada komentar yang berhasil ditarik dari sumber target.")
 
         _update_stage(job, AnalysisJob.Status.PREPROCESSING, 45)
         prep = preprocess_comments(raw_records)
@@ -132,23 +161,7 @@ def run_analysis_job(job_id: str) -> str:
         )
         return job.status
     except Exception as exc:
-        clean_error = _format_error_message(exc)
-        logger.error("Analysis job %s failed: %s", job.id, clean_error)
-        job.status = AnalysisJob.Status.FAILED
-        job.error_message = clean_error
-        job.save(update_fields=["status", "error_message"])
-        try:
-            refunded = refund_quota_for_job(
-                user_id=job.user_id,
-                quota_source=job.quota_source,
-                job_id=job.id,
-            )
-        except Exception:
-            logger.exception("Auto-refund failed for job %s", job.id)
-        else:
-            if refunded:
-                job.refunded_at = timezone.now()
-                job.save(update_fields=["refunded_at"])
+        fail_and_refund_job(job, exc)
         return job.status
 
 

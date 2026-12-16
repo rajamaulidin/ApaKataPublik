@@ -124,9 +124,13 @@
         </h1>
         <p class="m-0 text-sm break-all" style="color: var(--text-secondary);">
           Sumber:
-          <a href="{{ job.source_url }}" target="_blank" rel="noopener noreferrer" class="font-semibold underline" style="color: var(--accent-hover);">
-            {{ job.source_url }}
-          </a>
+          {% if safe_source_url %}
+            <a href="{{ safe_source_url }}" target="_blank" rel="noopener noreferrer" class="font-semibold underline" style="color: var(--accent-hover);">
+              {{ safe_source_url }}
+            </a>
+          {% else %}
+            <span class="font-semibold">{{ job.source_url }}</span>
+          {% endif %}
         </p>
       </div>
       <div class="text-sm" style="color: var(--text-secondary);">

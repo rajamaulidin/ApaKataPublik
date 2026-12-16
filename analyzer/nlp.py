@@ -5,6 +5,7 @@ import html
 import json
 from pathlib import Path
 import re
+import threading
 import unicodedata
 
 import numpy as np
@@ -256,6 +257,7 @@ class SentimentModelRunner:
             else None
         )
         self._resolved_id2label: dict[int, str] | None = None
+        self._load_lock = threading.Lock()
 
     def _resolve_id2label(self, model_dir: Path | None) -> dict[int, str]:
         if self.id2label is not None:
@@ -271,35 +273,36 @@ class SentimentModelRunner:
         return dict(DEFAULT_ID2LABEL)
 
     def _ensure_loaded(self) -> None:
-        needs_disk_load = self.session is None or self.tokenizer is None
-        effective_dir = self.model_dir
-        if needs_disk_load and effective_dir is None:
-            effective_dir = Path(settings.SENTIMENT_MODEL_DIR)
+        with self._load_lock:
+            needs_disk_load = self.session is None or self.tokenizer is None
+            effective_dir = self.model_dir
+            if needs_disk_load and effective_dir is None:
+                effective_dir = Path(settings.SENTIMENT_MODEL_DIR)
 
-        if self.session is None:
-            model_path = effective_dir / "model.onnx"
-            if not model_path.exists():
-                raise FileNotFoundError(
-                    f"ONNX sentiment model not found at {model_path}. "
-                    "Run scripts/export_onnx_model.py first."
+            if self.session is None:
+                model_path = effective_dir / "model.onnx"
+                if not model_path.exists():
+                    raise FileNotFoundError(
+                        f"ONNX sentiment model not found at {model_path}. "
+                        "Run scripts/export_onnx_model.py first."
+                    )
+                import onnxruntime as ort
+
+                self.session = ort.InferenceSession(
+                    str(model_path),
+                    providers=["CPUExecutionProvider"],
                 )
-            import onnxruntime as ort
 
-            self.session = ort.InferenceSession(
-                str(model_path),
-                providers=["CPUExecutionProvider"],
-            )
+            if self.tokenizer is None:
+                from transformers import AutoTokenizer
 
-        if self.tokenizer is None:
-            from transformers import AutoTokenizer
+                self.tokenizer = AutoTokenizer.from_pretrained(
+                    str(effective_dir),
+                    local_files_only=True,
+                )
 
-            self.tokenizer = AutoTokenizer.from_pretrained(
-                str(effective_dir),
-                local_files_only=True,
-            )
-
-        if self._resolved_id2label is None:
-            self._resolved_id2label = self._resolve_id2label(effective_dir)
+            if self._resolved_id2label is None:
+                self._resolved_id2label = self._resolve_id2label(effective_dir)
 
     def _build_feed_dict(self, encoded) -> dict[str, np.ndarray]:
         encoded_items = dict(encoded.items())
@@ -371,6 +374,12 @@ def _compute_top_keywords(df: pd.DataFrame, limit: int = 15) -> list[tuple[str, 
     return counter.most_common(limit)
 
 
+@lru_cache(maxsize=2)
+def _get_default_sentiment_runner(model_dir_str: str) -> SentimentModelRunner:
+    """Return a cached SentimentModelRunner bound to the resolved model directory."""
+    return SentimentModelRunner(model_dir=model_dir_str)
+
+
 def analyze_sentiment(
     clean_df: pd.DataFrame,
     runner: SentimentModelRunner | None = None,
@@ -388,7 +397,9 @@ def analyze_sentiment(
         }
         return empty_df, empty_summary, 0.0
 
-    active_runner = runner or SentimentModelRunner()
+    active_runner = runner or _get_default_sentiment_runner(
+        str(Path(settings.SENTIMENT_MODEL_DIR).resolve())
+    )
     texts = labeled_df["text_normalized"].fillna("").astype(str).tolist()
     predictions = active_runner.predict_batch(texts)
 

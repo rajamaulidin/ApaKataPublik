@@ -611,3 +611,59 @@ def test_run_analysis_job_ignores_non_queued_terminal_jobs(tmp_path, monkeypatch
     assert failed_job.refunded_at == fixed_refunded_at
     assert failed_job.completed_at is None
 
+
+@pytest.mark.django_db
+def test_run_analysis_job_zero_raw_comments_marks_failed_and_auto_refunds(tmp_path, monkeypatch):
+    from analyzer import tasks
+    from analyzer.models import AnalysisJob
+    from billing.models import CreditLedger
+    from billing.quota import reserve_quota_for_job
+
+    user = get_user_model().objects.create_user(
+        username="zero_raw_user",
+        email="zero_raw@example.com",
+        free_trial_used=True,
+        credit_balance=1,
+    )
+    job_id = uuid.uuid4()
+    reserve_quota_for_job(user.id, preferred_source="CREDIT", job_id=job_id)
+    job = AnalysisJob.objects.create(
+        id=job_id,
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Video Kosong Crawl",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+    )
+
+    def fail_if_called(*args, **kwargs):
+        raise AssertionError("preprocess/analyze must not run when crawl returns 0 comments")
+
+    monkeypatch.setattr(tasks, "crawl_comments", lambda **kwargs: [])
+    monkeypatch.setattr(tasks, "preprocess_comments", fail_if_called)
+    monkeypatch.setattr(tasks, "analyze_sentiment", fail_if_called)
+
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        result = tasks.run_analysis_job(str(job.id))
+
+    assert result == AnalysisJob.Status.FAILED
+    job.refresh_from_db()
+    assert job.status == AnalysisJob.Status.FAILED
+    assert "Tidak ada komentar yang berhasil ditarik dari sumber target." in job.error_message
+    assert job.refunded_at is not None
+
+    user.refresh_from_db()
+    assert user.credit_balance == 1
+    assert (
+        CreditLedger.objects.filter(
+            user=user,
+            job_id=job.id,
+            reason=CreditLedger.Reason.REFUND,
+            delta=1,
+        ).count()
+        == 1
+    )
+
+

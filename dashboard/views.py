@@ -14,7 +14,7 @@ from django_ratelimit.decorators import ratelimit
 
 from analyzer.models import AnalysisJob
 from analyzer.nlp import MODEL_BENCHMARK_METADATA, SENTIMENT_LABELS
-from analyzer.tasks import run_analysis_job
+from analyzer.tasks import fail_and_refund_job, run_analysis_job
 from analyzer.validators import parse_target_url, probe_target_availability
 from billing.quota import QuotaError, get_available_quota_options, reserve_quota_for_job
 
@@ -95,6 +95,14 @@ def _resolve_asset_file(job: AnalysisJob, asset_type: str) -> tuple[Path, str]:
         raise Http404("Berkas tidak ditemukan.")
 
     return candidate, content_type
+
+
+def _safe_http_url(url: str | None) -> str:
+    """Return url only if it uses an explicit http:// or https:// scheme."""
+    cleaned = (url or "").strip()
+    if cleaned.lower().startswith(("https://", "http://")):
+        return cleaned
+    return ""
 
 
 def _dominant_sentiment(summary: dict | None) -> str | None:
@@ -187,8 +195,9 @@ def create_job(request):
 
     try:
         normalized_url = parse_target_url(source_url).normalized_url
-    except ValueError:
-        normalized_url = source_url[:500]
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("dashboard:home")
 
     job_id = uuid.uuid4()
     try:
@@ -213,7 +222,22 @@ def create_job(request):
         messages.warning(request, str(exc))
         return redirect("billing:pricing")
 
-    run_analysis_job.delay(str(job.id))
+    try:
+        run_analysis_job.delay(str(job.id))
+    except Exception as exc:
+        refunded = fail_and_refund_job(job, exc, context_label="Enqueue analysis job")
+        if refunded:
+            messages.error(
+                request,
+                "Gagal mengirim tugas ke antrean pemrosesan. Kuota/kredit Anda telah dikembalikan otomatis.",
+            )
+        else:
+            messages.error(
+                request,
+                "Gagal mengirim tugas ke antrean pemrosesan. Silakan hubungi dukungan jika kuota belum kembali.",
+            )
+        return redirect("dashboard:job_detail", job_id=job.id)
+
     return redirect("dashboard:job_detail", job_id=job.id)
 
 
@@ -287,6 +311,7 @@ def job_detail(request, job_id):
         {
             "quota": quota,
             "active_nav": "history",
+            "safe_source_url": _safe_http_url(job.source_url),
             "quota_source_label": QUOTA_SOURCE_LABELS.get(job.quota_source, job.quota_source),
             "sort_order_label": "Terbaru" if job.sort_order == AnalysisJob.SortOrder.NEWEST else "Paling Relevan",
             "max_comments_display": _format_id_int(job.max_comments),

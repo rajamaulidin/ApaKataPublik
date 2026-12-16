@@ -466,3 +466,92 @@ def test_preprocess_treats_nan_and_pd_na_text_as_empty_and_sanitizes_comment_id(
     assert result.clean_df["text_normalized"].tolist() == ["komentar valid", "komentar kedua"]
 
 
+def test_analyze_sentiment_caches_default_runner_by_resolved_model_dir(tmp_path, monkeypatch):
+    import json
+    import types
+    import onnxruntime
+    import transformers
+    from django.test import override_settings
+
+    from analyzer import nlp
+
+    dir_a = tmp_path / "model_a"
+    dir_b = tmp_path / "model_b"
+    for d in (dir_a, dir_b):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "model.onnx").write_bytes(b"fake-onnx")
+        (d / "config.json").write_text(
+            json.dumps({"id2label": {"0": "positive", "1": "neutral", "2": "negative"}}),
+            encoding="utf-8",
+        )
+
+    session_loads = []
+    tokenizer_loads = []
+
+    class FakeInput:
+        def __init__(self, name):
+            self.name = name
+
+    class FakeOrtSession:
+        def get_inputs(self):
+            return [FakeInput("input_ids"), FakeInput("attention_mask")]
+
+        def run(self, output_names, feed_dict):
+            batch_len = feed_dict["input_ids"].shape[0]
+            logits = np.tile(np.array([[4.0, 0.5, 0.1]], dtype=np.float32), (batch_len, 1))
+            return [logits]
+
+    def fake_inference_session(path, providers=None):
+        session_loads.append(path)
+        return FakeOrtSession()
+
+    class FakeTokenizer:
+        def __call__(self, texts, padding=True, truncation=True, max_length=256, return_tensors="np"):
+            return {
+                "input_ids": np.ones((len(texts), 3), dtype=np.int64),
+                "attention_mask": np.ones((len(texts), 3), dtype=np.int64),
+            }
+
+    def fake_from_pretrained(path, local_files_only=False):
+        tokenizer_loads.append(path)
+        return FakeTokenizer()
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", fake_inference_session)
+    monkeypatch.setattr(
+        transformers,
+        "AutoTokenizer",
+        types.SimpleNamespace(from_pretrained=fake_from_pretrained),
+    )
+
+    clean_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "c1",
+                "text_raw": "Bagus",
+                "text_normalized": "bagus",
+                "tokens_clean": "bagus",
+            }
+        ]
+    )
+
+    nlp._get_default_sentiment_runner.cache_clear()
+    try:
+        with override_settings(SENTIMENT_MODEL_DIR=dir_a):
+            analyze_sentiment(clean_df)
+            analyze_sentiment(clean_df)
+        with override_settings(SENTIMENT_MODEL_DIR=dir_a / "." / ""):
+            analyze_sentiment(clean_df)
+
+        assert len(session_loads) == 1
+        assert len(tokenizer_loads) == 1
+
+        with override_settings(SENTIMENT_MODEL_DIR=dir_b):
+            analyze_sentiment(clean_df)
+
+        assert len(session_loads) == 2
+        assert len(tokenizer_loads) == 2
+    finally:
+        nlp._get_default_sentiment_runner.cache_clear()
+
+
+

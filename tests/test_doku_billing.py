@@ -492,3 +492,138 @@ def test_webhook_marks_expired_or_failed_without_crediting(client):
     assert order.paid_at is None
     assert user.credit_balance == 0
     assert CreditLedger.objects.filter(user=user).count() == 0
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_rejects_non_ascii_signature_header_with_403(client):
+    from billing.doku import verify_doku_signature
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="wh_nonascii", email="nonascii@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-NONASCII-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 5000},
+        "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+    }
+    raw_body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+    assert (
+        verify_doku_signature(
+            {
+                "Client-Id": "MCH-TEST",
+                "Request-Id": "req-nonascii",
+                "Request-Timestamp": "2026-12-16T10:00:00Z",
+                "Signature": "HMACSHA256=éñ",
+            },
+            raw_body,
+            "/billing/webhooks/doku/",
+            "SK-TEST",
+        )
+        is False
+    )
+
+    resp = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        HTTP_CLIENT_ID="MCH-TEST",
+        HTTP_REQUEST_ID="req-nonascii",
+        HTTP_REQUEST_TIMESTAMP="2026-12-16T10:00:00Z",
+        HTTP_SIGNATURE="HMACSHA256=éñ",
+    )
+    assert resp.status_code == 403
+    order.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PENDING
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="", DOKU_SECRET_KEY="")
+def test_checkout_fails_fast_when_doku_credentials_not_configured(client, monkeypatch):
+    import requests as requests_lib
+
+    from billing.doku import DokuError, create_checkout_session
+    from billing.models import PaymentOrder
+
+    def fail_if_http_called(*args, **kwargs):
+        raise AssertionError("HTTP request must not be sent when credentials are missing")
+
+    monkeypatch.setattr(requests_lib, "post", fail_if_http_called)
+
+    user = get_user_model().objects.create_user(username="no_creds", email="nocreds@example.com")
+    direct_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-NOCRED-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+    with pytest.raises(DokuError, match="DOKU credentials are not configured"):
+        create_checkout_session(direct_order, "https://apakatapublik.id/langganan/")
+
+    client.force_login(user)
+    resp = client.post("/billing/checkout/CREDIT_1/")
+    assert resp.status_code == 302
+    assert resp["Location"] == "/langganan/"
+
+    view_order = PaymentOrder.objects.exclude(pk=direct_order.pk).get(user=user)
+    assert view_order.status == PaymentOrder.Status.FAILED
+
+
+@pytest.mark.django_db
+@override_settings(
+    DOKU_CLIENT_ID="MCH-TEST-CLIENT",
+    DOKU_SECRET_KEY="SK-TEST-SECRET",
+    DOKU_BASE_URL="https://api-sandbox.doku.com",
+)
+@pytest.mark.parametrize(
+    "bad_response_kwargs",
+    [
+        {"json": {"response": None}},
+        {"json": {"response": {"payment": None}}},
+        {"json": ["unexpected-list"]},
+        {"body": b"not-valid-json", "content_type": "text/plain"},
+    ],
+)
+@responses.activate
+def test_checkout_create_handles_malformed_or_null_json_gracefully(client, bad_response_kwargs):
+    from billing.doku import DokuError, create_checkout_session
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="bad_json_buyer", email="badjson@example.com")
+    direct_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-BADJSON-DIRECT",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+    responses.add(
+        responses.POST,
+        "https://api-sandbox.doku.com/checkout/v1/payment",
+        status=200,
+        **bad_response_kwargs,
+    )
+    with pytest.raises(DokuError):
+        create_checkout_session(direct_order, "https://apakatapublik.id/langganan/")
+
+    client.force_login(user)
+
+    responses.add(
+        responses.POST,
+        "https://api-sandbox.doku.com/checkout/v1/payment",
+        status=200,
+        **bad_response_kwargs,
+    )
+
+    resp = client.post("/billing/checkout/CREDIT_1/")
+    assert resp.status_code == 302
+    assert resp["Location"] == "/langganan/"
+
+    view_order = PaymentOrder.objects.exclude(pk=direct_order.pk).get(user=user)
+    assert view_order.status == PaymentOrder.Status.FAILED
+
