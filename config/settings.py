@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_celery_beat",
     "accounts",
+    "billing",
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
