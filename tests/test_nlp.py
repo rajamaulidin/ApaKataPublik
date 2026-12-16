@@ -430,3 +430,39 @@ def test_slang_and_stopwords_dictionaries_cover_expected_indonesian_terms():
     for term in ("sih", "nih", "dong", "yg", "gak"):
         assert term in stopwords
 
+
+def test_preprocess_preserves_standard_terima_kasih_without_beri_leak():
+    standard_result = preprocess_comments([_make_raw_record("tk1", "Terima kasih banyak")])
+    row_tk1 = standard_result.clean_df.iloc[0]
+    assert row_tk1["text_normalized"] == "terima kasih banyak"
+    assert "beri" not in row_tk1["tokens_clean"].split()
+    assert "beri" not in standard_result.wordcloud_tokens
+
+    slang_result = preprocess_comments([_make_raw_record("tk2", "Tolong kasi info tambahan")])
+    row_tk2 = slang_result.clean_df.iloc[0]
+    assert row_tk2["text_normalized"] == "tolong beri info tambahan"
+
+
+def test_preprocess_treats_nan_and_pd_na_text_as_empty_and_sanitizes_comment_id():
+    from analyzer.nlp import _clean_raw_text
+
+    assert _clean_raw_text(float("nan")) == ""
+    assert _clean_raw_text(pd.NA) == ""
+
+    raw_records = [
+        {"comment_id": "id1", "author": "A", "text": float("nan"), "like_count": 0, "published_at": "", "rating": None},
+        {"comment_id": "id2", "author": "B", "text": pd.NA, "like_count": 0, "published_at": "", "rating": None},
+        {"comment_id": float("nan"), "author": "C", "text": "Komentar valid", "like_count": 0, "published_at": "", "rating": None},
+        {"comment_id": pd.NA, "author": "D", "text": "Komentar kedua", "like_count": 0, "published_at": "", "rating": None},
+    ]
+
+    result = preprocess_comments(raw_records)
+
+    assert result.raw_count == 4
+    assert result.empty_removed_count == 2
+    assert result.duplicate_removed_count == 0
+    assert result.clean_count == 2
+    assert result.clean_df["comment_id"].tolist() == ["", ""]
+    assert result.clean_df["text_normalized"].tolist() == ["komentar valid", "komentar kedua"]
+
+

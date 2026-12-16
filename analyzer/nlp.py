@@ -110,13 +110,26 @@ def _stem_word(word: str) -> str:
     return _get_stemmer().stem(word)
 
 
-def _clean_raw_text(text: object) -> str:
-    if text is None:
+def _coerce_str(value: object) -> str:
+    if value is None:
         return ""
-    if isinstance(text, float) and np.isnan(text):
+    if isinstance(value, str):
+        return value
+    try:
+        is_missing = pd.isna(value)
+        if isinstance(is_missing, (bool, np.bool_)) and bool(is_missing):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
+def _clean_raw_text(text: object) -> str:
+    raw = _coerce_str(text)
+    if not raw:
         return ""
 
-    cleaned = html.unescape(str(text))
+    cleaned = html.unescape(raw)
     cleaned = _HTML_COMMENT_RE.sub(" ", cleaned)
     cleaned = _HTML_TAG_RE.sub(" ", cleaned)
     cleaned = _URL_RE.sub(" ", cleaned)
@@ -165,7 +178,7 @@ def preprocess_comments(raw_records: list[dict]) -> PreprocessingOutput:
     duplicate_removed_count = 0
 
     for record in raw_records:
-        raw_text = "" if record.get("text") is None else str(record.get("text"))
+        raw_text = _coerce_str(record.get("text"))
         cleaned = _clean_raw_text(raw_text)
         if not cleaned:
             empty_removed_count += 1
@@ -183,7 +196,7 @@ def preprocess_comments(raw_records: list[dict]) -> PreprocessingOutput:
 
         clean_rows.append(
             {
-                "comment_id": str(record.get("comment_id") or ""),
+                "comment_id": _coerce_str(record.get("comment_id")),
                 "text_raw": raw_text,
                 "text_normalized": text_normalized,
                 "tokens_clean": " ".join(tokens),
@@ -349,9 +362,10 @@ def _compute_top_keywords(df: pd.DataFrame, limit: int = 15) -> list[tuple[str, 
         return []
     counter: Counter[str] = Counter()
     for cell in df["tokens_clean"]:
-        if cell is None:
+        text = _coerce_str(cell)
+        if not text:
             continue
-        for token in str(cell).split():
+        for token in text.split():
             if token:
                 counter[token] += 1
     return counter.most_common(limit)
