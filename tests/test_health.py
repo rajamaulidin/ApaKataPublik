@@ -11,6 +11,7 @@ def _load_settings_module(monkeypatch, env: dict[str, str | None]):
         "DJANGO_DEBUG",
         "DJANGO_SECRET_KEY",
         "ALLOWED_HOSTS",
+        "CSRF_TRUSTED_ORIGINS",
         "DATABASE_URL",
         "REDIS_URL",
         "CELERY_TASK_ALWAYS_EAGER",
@@ -128,4 +129,120 @@ def test_requirements_are_exactly_pinned():
     assert lines
     for line in lines:
         assert "==" in line, f"Expected exact pin (==) in requirements.txt: {line}"
+
+
+def test_production_https_proxy_csrf_and_secure_cookie_settings(monkeypatch):
+    dev_mod = _load_settings_module(monkeypatch, {})
+    assert dev_mod.DEBUG is True
+    assert dev_mod.CSRF_TRUSTED_ORIGINS == []
+    assert not hasattr(dev_mod, "SECURE_PROXY_SSL_HEADER")
+    assert not hasattr(dev_mod, "SESSION_COOKIE_SECURE")
+    assert not hasattr(dev_mod, "CSRF_COOKIE_SECURE")
+    assert not hasattr(dev_mod, "ACCOUNT_DEFAULT_HTTP_PROTOCOL")
+
+    prod_mod = _load_settings_module(
+        monkeypatch,
+        {
+            "DJANGO_DEBUG": "False",
+            "DJANGO_SECRET_KEY": "prod-secret",
+            "CSRF_TRUSTED_ORIGINS": "https://apakatapublik.id",
+        },
+    )
+    assert prod_mod.CSRF_TRUSTED_ORIGINS == ["https://apakatapublik.id"]
+    assert prod_mod.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
+    assert prod_mod.SESSION_COOKIE_SECURE is True
+    assert prod_mod.CSRF_COOKIE_SECURE is True
+    assert prod_mod.ACCOUNT_DEFAULT_HTTP_PROTOCOL == "https"
+
+    multi_mod = _load_settings_module(
+        monkeypatch,
+        {
+            "DJANGO_DEBUG": "False",
+            "DJANGO_SECRET_KEY": "prod-secret",
+            "CSRF_TRUSTED_ORIGINS": "https://apakatapublik.id, https://www.apakatapublik.id ",
+        },
+    )
+    assert multi_mod.CSRF_TRUSTED_ORIGINS == [
+        "https://apakatapublik.id",
+        "https://www.apakatapublik.id",
+    ]
+
+
+def test_dockerignore_excludes_sensitive_and_runtime_artifacts():
+    root = Path(__file__).resolve().parent.parent
+    dockerignore_path = root / ".dockerignore"
+    assert dockerignore_path.is_file(), ".dockerignore must exist at repository root"
+
+    entries = {
+        line.strip().rstrip("/")
+        for line in dockerignore_path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+    required_entries = {
+        ".git",
+        ".venv",
+        "venv",
+        ".env",
+        ".env.*",
+        "!.env.example",
+        ".worktrees",
+        ".superpowers",
+        "private_storage",
+        "staticfiles",
+        "media",
+        "model_cache",
+        "db.sqlite3*",
+        "__pycache__",
+        "*.py[cod]",
+        ".pytest_cache",
+        "celerybeat-schedule*",
+    }
+    missing = required_entries - entries
+    assert not missing, f"Missing .dockerignore exclusions: {sorted(missing)}"
+
+
+def test_dockerfile_has_multistage_onnx_model_exporter():
+    root = Path(__file__).resolve().parent.parent
+    dockerfile_text = (root / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "AS model-exporter" in dockerfile_text
+    assert "ARG EXPORT_MODEL=true" in dockerfile_text
+    assert "optimum[onnxruntime]" in dockerfile_text
+    assert "transformers" in dockerfile_text
+    assert "scripts/export_onnx_model.py" in dockerfile_text
+    assert "w11wo/indonesian-roberta-base-sentiment-classifier" in dockerfile_text
+    assert "COPY --from=model-exporter /model_cache /app/model_cache" in dockerfile_text
+
+    # Verify builder stage precedes runtime stage and runtime does not install optimum/torch
+    exporter_idx = dockerfile_text.index("AS model-exporter")
+    runtime_idx = dockerfile_text.rindex("FROM python:3.12-slim")
+    assert exporter_idx < runtime_idx
+    runtime_stage = dockerfile_text[runtime_idx:]
+    assert "optimum" not in runtime_stage
+    assert "torch" not in runtime_stage
+
+
+def test_docker_compose_and_env_example_production_hardening():
+    import yaml
+
+    root = Path(__file__).resolve().parent.parent
+    compose = yaml.safe_load((root / "docker-compose.yml").read_text(encoding="utf-8"))
+
+    worker_cmd = compose["services"]["worker"]["command"]
+    assert "--concurrency=${CELERY_WORKER_CONCURRENCY:-2}" in worker_cmd
+
+    beat_cmd = compose["services"]["beat"]["command"]
+    assert "-s /tmp/celerybeat-schedule" in beat_cmd
+
+    for service_name in ("web", "worker", "beat"):
+        env = compose["services"][service_name]["environment"]
+        assert env["CSRF_TRUSTED_ORIGINS"] == "${CSRF_TRUSTED_ORIGINS:-}"
+
+    for service_name in ("web", "worker"):
+        volumes = compose["services"][service_name]["volumes"]
+        assert "model_cache:/app/model_cache" in volumes
+
+    env_example = (root / ".env.example").read_text(encoding="utf-8")
+    assert "CSRF_TRUSTED_ORIGINS=" in env_example
+
 

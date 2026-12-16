@@ -1,3 +1,21 @@
+FROM python:3.12-slim AS model-exporter
+
+ARG EXPORT_MODEL=true
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /build
+COPY scripts/export_onnx_model.py /build/scripts/export_onnx_model.py
+
+RUN mkdir -p /model_cache \
+    && if [ "$EXPORT_MODEL" = "true" ]; then \
+        pip install --no-cache-dir "optimum[onnxruntime]" transformers \
+        && python /build/scripts/export_onnx_model.py \
+            --model-id w11wo/indonesian-roberta-base-sentiment-classifier \
+            --output-dir /model_cache; \
+    fi
+
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,6 +34,7 @@ COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . /app/
+COPY --from=model-exporter /model_cache /app/model_cache
 
 RUN mkdir -p /app/model_cache /app/private_storage /app/staticfiles
 

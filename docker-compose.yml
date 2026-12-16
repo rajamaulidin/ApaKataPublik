@@ -2,6 +2,7 @@ x-app-env: &app-env
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
   DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
   DATABASE_URL: ${DATABASE_URL:-postgres://apakata:apakata_dev_password@db:5432/apakata_publik}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   CELERY_TASK_ALWAYS_EAGER: ${CELERY_TASK_ALWAYS_EAGER:-False}
@@ -49,6 +50,7 @@ services:
     volumes:
       - .:/app
       - private_storage:/app/private_storage
+      # Populated from image /app/model_cache on initial volume creation
       - model_cache:/app/model_cache
     depends_on:
       db:
@@ -58,12 +60,13 @@ services:
 
   worker:
     build: .
-    command: celery -A config worker -l info
+    command: celery -A config worker -l info --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
     environment:
       <<: *app-env
     volumes:
       - .:/app
       - private_storage:/app/private_storage
+      # Populated from image /app/model_cache on initial volume creation
       - model_cache:/app/model_cache
     depends_on:
       db:
@@ -73,7 +76,7 @@ services:
 
   beat:
     build: .
-    command: celery -A config beat -l info
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
     environment:
       <<: *app-env
     volumes:
