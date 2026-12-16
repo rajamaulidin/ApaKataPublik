@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "django_celery_beat",
     "accounts",
     "billing",
+    "analyzer",
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
@@ -177,6 +178,8 @@ SENTIMENT_MODEL_DIR = Path(os.environ.get("SENTIMENT_MODEL_DIR", BASE_DIR / "mod
 DOKU_CLIENT_ID = os.environ.get("DOKU_CLIENT_ID", "")
 DOKU_SECRET_KEY = os.environ.get("DOKU_SECRET_KEY", "")
 DOKU_BASE_URL = (os.environ.get("DOKU_BASE_URL") or "https://api-sandbox.doku.com").rstrip("/")
+
+YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
 
 CELERY_BROKER_URL = REDIS_URL or "memory://"
 CELERY_RESULT_BACKEND = REDIS_URL or "cache+memory://"
