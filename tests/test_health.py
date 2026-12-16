@@ -1,0 +1,100 @@
+import importlib.util
+from pathlib import Path
+
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+
+
+def _load_settings_module(monkeypatch, env: dict[str, str | None]):
+    """Load config/settings.py in an isolated module namespace with controlled env vars."""
+    for key in (
+        "DJANGO_DEBUG",
+        "DJANGO_SECRET_KEY",
+        "ALLOWED_HOSTS",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "CELERY_TASK_ALWAYS_EAGER",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        if value is not None:
+            monkeypatch.setenv(key, value)
+
+    settings_path = Path(__file__).resolve().parent.parent / "config" / "settings.py"
+    spec = importlib.util.spec_from_file_location("_test_isolated_settings", settings_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.django_db
+def test_healthcheck_returns_ok(client):
+    response = client.get("/health/")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_celery_app_exported_from_config():
+    import config
+    from config.celery import app
+
+    assert config.celery_app is app
+    assert app.main == "config"
+
+
+def test_core_settings_defaults():
+    from django.conf import settings
+
+    assert settings.TIME_ZONE == "Asia/Jakarta"
+    assert settings.USE_TZ is True
+    assert settings.LANGUAGE_CODE == "id"
+    assert isinstance(settings.PRIVATE_STORAGE_ROOT, Path)
+    assert isinstance(settings.STATIC_ROOT, Path)
+    assert settings.BASE_DIR / "templates" in settings.TEMPLATES[0]["DIRS"]
+    assert settings.CELERY_TIMEZONE == "Asia/Jakarta"
+
+
+def test_local_fallback_settings_without_database_or_redis_url(monkeypatch):
+    mod = _load_settings_module(monkeypatch, {})
+    assert mod.DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3"
+    assert mod.CACHES["default"]["BACKEND"] == "django.core.cache.backends.locmem.LocMemCache"
+    assert "django_ratelimit.E003" in mod.SILENCED_SYSTEM_CHECKS
+    assert "django_ratelimit.W001" in mod.SILENCED_SYSTEM_CHECKS
+
+
+def test_production_env_configures_postgres_and_redis(monkeypatch):
+    mod = _load_settings_module(
+        monkeypatch,
+        {
+            "DJANGO_DEBUG": "False",
+            "DJANGO_SECRET_KEY": "prod-secret-for-test",
+            "ALLOWED_HOSTS": "apakata.id,www.apakata.id",
+            "DATABASE_URL": "postgres://apakata:s3cr3t@db:5432/apakata_publik",
+            "REDIS_URL": "redis://redis:6379/0",
+            "CELERY_TASK_ALWAYS_EAGER": "True",
+        },
+    )
+    assert mod.DEBUG is False
+    assert mod.ALLOWED_HOSTS == ["apakata.id", "www.apakata.id"]
+    assert mod.DATABASES["default"] == {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": "apakata_publik",
+        "USER": "apakata",
+        "PASSWORD": "s3cr3t",
+        "HOST": "db",
+        "PORT": "5432",
+        "CONN_MAX_AGE": 60,
+    }
+    assert mod.CACHES["default"] == {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": "redis://redis:6379/0",
+    }
+    assert mod.CELERY_BROKER_URL == "redis://redis:6379/0"
+    assert mod.CELERY_TASK_ALWAYS_EAGER is True
+    assert not hasattr(mod, "SILENCED_SYSTEM_CHECKS")
+
+
+def test_production_without_secret_key_raises(monkeypatch):
+    with pytest.raises(ImproperlyConfigured):
+        _load_settings_module(monkeypatch, {"DJANGO_DEBUG": "False"})

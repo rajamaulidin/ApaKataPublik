@@ -1,0 +1,92 @@
+x-app-env: &app-env
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-compose-secret-key}
+  DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+  DATABASE_URL: ${DATABASE_URL:-postgres://apakata:apakata_dev_password@db:5432/apakata_publik}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  CELERY_TASK_ALWAYS_EAGER: ${CELERY_TASK_ALWAYS_EAGER:-False}
+  YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+  DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+  DOKU_BASE_URL: ${DOKU_BASE_URL:-https://api-sandbox.doku.com}
+  PRIVATE_STORAGE_ROOT: ${PRIVATE_STORAGE_ROOT:-/app/private_storage}
+  SENTIMENT_MODEL_DIR: ${SENTIMENT_MODEL_DIR:-/app/model_cache}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: apakata_publik
+      POSTGRES_USER: apakata
+      POSTGRES_PASSWORD: apakata_dev_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apakata -d apakata_publik"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+    ports:
+      - "8000:8000"
+    environment:
+      <<: *app-env
+    volumes:
+      - .:/app
+      - private_storage:/app/private_storage
+      - model_cache:/app/model_cache
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: celery -A config worker -l info
+    environment:
+      <<: *app-env
+    volumes:
+      - .:/app
+      - private_storage:/app/private_storage
+      - model_cache:/app/model_cache
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build: .
+    command: celery -A config beat -l info
+    environment:
+      <<: *app-env
+    volumes:
+      - .:/app
+      - private_storage:/app/private_storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  private_storage:
+  model_cache:

@@ -1,11 +1,43 @@
-﻿.venv/
+﻿# Environments & secrets
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Worktrees & tooling state
 .worktrees/
 .superpowers/
-.env
+
+# Python artifacts
 __pycache__/
 *.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Testing & coverage
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Django & local runtime files
 db.sqlite3
+db.sqlite3-journal
+*.log
+local_settings.py
 private_storage/
 staticfiles/
+media/
 model_cache/
+
+# Celery Beat schedule files
+celerybeat-schedule
+celerybeat-schedule.*
+*.pid
+
+# OS junk
+.DS_Store
+Thumbs.db
