@@ -1,0 +1,189 @@
+{% load socialaccount %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block page_title %}Masuk — ApaKataPublik{% endblock %}</title>
+  <style>
+    :root {
+      --bg-cream: #FFFBF2;
+      --bg-card: #FFFFFF;
+      --border-warm: #E7E0D3;
+      --accent: #C2410C;
+      --accent-hover: #9A3412;
+      --accent-soft: #FFF7ED;
+      --text-primary: #1C1917;
+      --text-secondary: #57534E;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+    .shell {
+      width: 100%;
+      max-width: 440px;
+    }
+    .brand {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .brand-name {
+      margin: 0;
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+    .brand-tag {
+      margin: 6px 0 0;
+      font-size: 0.9375rem;
+      color: var(--text-secondary);
+    }
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(28, 25, 23, 0.05);
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .lead {
+      margin: 0 0 18px;
+      font-size: 0.9375rem;
+      color: var(--text-secondary);
+    }
+    .trial-box {
+      background-color: var(--accent-soft);
+      border: 1px solid var(--border-warm);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 20px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--accent-hover);
+    }
+    .alerts {
+      margin-bottom: 16px;
+    }
+    .alert {
+      margin: 0 0 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      font-size: 0.875rem;
+      color: var(--text-primary);
+    }
+    .btn-google {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .btn-google:hover {
+      background-color: var(--accent-hover);
+    }
+    .btn-google:focus-visible {
+      outline: 3px solid #FDBA74;
+      outline-offset: 2px;
+    }
+    .google-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background-color: #FFFFFF;
+    }
+    .footnote {
+      margin: 16px 0 0;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+    .secondary-link {
+      display: block;
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .secondary-link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <h1 class="brand-name">ApaKataPublik</h1>
+      {% block brand_tagline %}{% endblock %}
+    </header>
+
+    <section class="card" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">{% block auth_heading %}{% endblock %}</h2>
+      <p class="lead">{% block auth_lead %}{% endblock %}</p>
+
+      <div class="trial-box">
+        1x Percobaan Gratis langsung aktif setelah masuk (maks 500 komentar)
+      </div>
+
+      {% if messages %}
+        <div class="alerts" role="alert">
+          {% for message in messages %}
+            <p class="alert">{{ message }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% provider_login_url 'google' %}">
+        {% csrf_token %}
+        {% if redirect_field_value %}
+          <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}" />
+        {% endif %}
+        <button type="submit" class="btn-google">
+          <span class="google-badge" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M21.8 12.23c0-.72-.06-1.41-.18-2.07H12v3.92h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49Z" fill="#4285F4"/>
+              <path d="M12 22c2.75 0 5.06-.91 6.75-2.48l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22Z" fill="#34A853"/>
+              <path d="M6.3 13.74a6.01 6.01 0 0 1 0-3.48V7.62H2.89a10 10 0 0 0 0 8.76l3.41-2.64Z" fill="#FBBC05"/>
+              <path d="M12 6.06c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3.02 14.74 2 12 2A10 10 0 0 0 2.89 7.62l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2Z" fill="#EA4335"/>
+            </svg>
+          </span>
+          Masuk dengan Google
+        </button>
+      </form>
+
+      {% block auth_after_cta %}{% endblock %}
+    </section>
+  </main>
+</body>
+</html>

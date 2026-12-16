@@ -1,0 +1,13 @@
+{% extends "account/base_auth.html" %}
+
+{% block page_title %}Pendaftaran Manual Ditutup — ApaKataPublik{% endblock %}
+
+{% block auth_heading %}Pendaftaran Email Tidak Digunakan{% endblock %}
+
+{% block auth_lead %}
+  ApaKataPublik tidak menggunakan formulir pendaftaran kata sandi. Silakan langsung masuk menggunakan akun Google Anda.
+{% endblock %}
+
+{% block auth_after_cta %}
+  <a class="secondary-link" href="{% url 'account_login' %}">Kembali ke halaman masuk</a>
+{% endblock %}
