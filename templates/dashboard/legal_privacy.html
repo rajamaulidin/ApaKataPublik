@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Kebijakan Privasi | ApaKataPublik{% endblock %}
+
+{% block content %}
+  <article class="card card-elevated max-w-3xl mx-auto">
+    <h1 class="mt-0 mb-2 text-2xl sm:text-3xl font-extrabold" style="color: var(--text-primary);">
+      Kebijakan Privasi
+    </h1>
+    <p class="mt-0 mb-6 text-sm" style="color: var(--text-secondary);">
+      Terakhir diperbarui: Desember 2026
+    </p>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">1. Data yang Dikumpulkan</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Saat Anda masuk dengan Google OAuth, kami hanya menyimpan informasi dasar identitas akun (alamat email, nama tampilan, dan pengenal Google) untuk autentikasi, pencatatan saldo kredit, serta riwayat analisis milik Anda. Kami tidak meminta atau menyimpan kata sandi akun Google Anda.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">2. Keamanan dan Privasi Berkas Analisis</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Seluruh berkas hasil ekstraksi (CSV) dan visualisasi (PNG) disimpan di ruang penyimpanan privat yang tidak dapat diakses langsung oleh publik. Setiap permintaan halaman detail maupun pengunduhan berkas selalu memverifikasi kepemilikan akun Anda.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">3. Masa Penyimpanan Data</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Berkas unduhan CSV dan PNG dihapus otomatis dari server setelah 30 hari sejak pemrosesan selesai. Ringkasan statistik riwayat tetap tersimpan agar Anda dapat meninjau kembali catatan hasil penelitian Anda.
+      </p>
+    </section>
+
+    <section>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Data Transaksi Pembayaran</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Pembayaran dilakukan melalui QRIS melalui mitra gerbang pembayaran resmi. Kami hanya menyimpan nomor invoice, paket yang dipilih, nominal transaksi, dan status pembayaran untuk pemenuhan kuota serta pencatatan riwayat transaksi Anda. Kami tidak menjual atau membagikan data pribadi pengguna kepada pihak ketiga mana pun.
+      </p>
+    </section>
+  </article>
+{% endblock %}

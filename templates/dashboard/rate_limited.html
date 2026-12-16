@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Terlalu Banyak Permintaan | ApaKataPublik{% endblock %}
+
+{% block content %}
+  <section class="card card-elevated max-w-xl mx-auto">
+    <h1 class="mt-0 mb-2 text-2xl font-extrabold" style="color: var(--text-primary);">
+      Batas Permintaan Sementara Tercapai
+    </h1>
+    <p class="mt-0 mb-4 text-base" style="color: var(--text-secondary);">
+      {{ error_message }}
+    </p>
+    <a href="{% url 'dashboard:home' %}" class="btn-primary">Kembali ke Halaman Analisis</a>
+  </section>
+{% endblock %}

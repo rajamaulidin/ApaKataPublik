@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Riwayat Analisis | ApaKataPublik{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .table-wrap {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9375rem;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-warm);
+      vertical-align: middle;
+    }
+
+    .history-table th {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <section class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="mt-0 mb-1 text-2xl sm:text-3xl font-extrabold" style="color: var(--text-primary);">
+        Riwayat Analisis Anda
+      </h1>
+      <p class="m-0 text-base" style="color: var(--text-secondary);">
+        Daftar ekstraksi dan analisis sentimen yang dijalankan akun Anda. Berkas unduhan tersedia selama 30 hari.
+      </p>
+    </div>
+    <a href="{% url 'dashboard:home' %}" class="btn-primary">Analisis Baru</a>
+  </section>
+
+  {% if job_rows %}
+    <section class="card card-elevated" aria-label="Tabel riwayat analisis">
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Target &amp; Platform</th>
+              <th>Status</th>
+              <th>Komentar Bersih</th>
+              <th>Dominan</th>
+              <th>Tanggal</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in job_rows %}
+              <tr>
+                <td>
+                  <div class="font-bold" style="color: var(--text-primary);">
+                    {{ row.job.source_title|default:row.job.source_id|truncatechars:64 }}
+                  </div>
+                  <div class="text-xs" style="color: var(--text-secondary);">
+                    {{ row.platform_label }} &middot; <code>{{ row.job.source_id }}</code>
+                  </div>
+                </td>
+                <td>
+                  {% if row.job.status == "COMPLETED" %}
+                    <span class="status-pill tone-positive">{{ row.stage_label }}</span>
+                  {% elif row.job.status == "FAILED" %}
+                    <span class="status-pill tone-negative">{{ row.stage_label }}</span>
+                  {% else %}
+                    <span class="status-pill tone-warning">{{ row.stage_label }} ({{ row.job.progress_percent }}%)</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row.job.status == "COMPLETED" %}
+                    <span class="font-semibold">{{ row.clean_count_display }}</span>
+                    <span class="text-xs" style="color: var(--text-secondary);">/ {{ row.raw_count_display }} mentah</span>
+                  {% else %}
+                    <span style="color: var(--text-secondary);">-</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row.dominant_sentiment == "Positif" %}
+                    <span class="status-pill tone-positive">Positif</span>
+                  {% elif row.dominant_sentiment == "Netral" %}
+                    <span class="status-pill tone-neutral">Netral</span>
+                  {% elif row.dominant_sentiment == "Negatif" %}
+                    <span class="status-pill tone-negative">Negatif</span>
+                  {% else %}
+                    <span style="color: var(--text-secondary);">-</span>
+                  {% endif %}
+                </td>
+                <td style="white-space: nowrap; color: var(--text-secondary);">
+                  {{ row.job.created_at|date:"d M Y H:i" }} WIB
+                </td>
+                <td>
+                  <a href="{% url 'dashboard:job_detail' row.job.id %}" class="btn-secondary">
+                    Buka Hasil
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if page_obj.has_other_pages %}
+        <nav class="mt-5 flex flex-wrap items-center justify-between gap-3" aria-label="Navigasi halaman riwayat">
+          <span class="text-sm" style="color: var(--text-secondary);">
+            Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}
+          </span>
+          <div class="flex items-center gap-2">
+            {% if page_obj.has_previous %}
+              <a href="?page={{ page_obj.previous_page_number }}" class="btn-secondary">Sebelumnya</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+              <a href="?page={{ page_obj.next_page_number }}" class="btn-secondary">Berikutnya</a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    </section>
+  {% else %}
+    <section class="card card-elevated text-center py-10" aria-label="Riwayat kosong">
+      <h2 class="mt-0 mb-2 text-xl font-extrabold" style="color: var(--text-primary);">
+        Belum Ada Riwayat Analisis
+      </h2>
+      <p class="mt-0 mb-5 max-w-md mx-auto text-sm" style="color: var(--text-secondary);">
+        Anda belum menjalankan ekstraksi komentar YouTube atau Google Play Store. Mulai analisis pertama Anda untuk melihat hasil dan unduhan CSV/PNG di sini.
+      </p>
+      <a href="{% url 'dashboard:home' %}" class="btn-primary">Mulai Analisis Pertama</a>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}ApaKataPublik | Studio Analisis Sentimen{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com" defer></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <style>
+    :root {
+      --bg-cream: #FFFBF2;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F7F1E5;
+      --border-warm: #E7E0D3;
+      --accent: #C2410C;
+      --accent-hover: #9A3412;
+      --accent-soft: #FFF7ED;
+      --accent-border: #FDBA74;
+      --text-primary: #1F2937;
+      --text-secondary: #374151;
+      --pos-color: #059669;
+      --pos-bg: #ECFDF5;
+      --pos-text: #065F46;
+      --pos-border: #A7F3D0;
+      --neu-color: #64748B;
+      --neu-bg: #F1F5F9;
+      --neu-text: #334155;
+      --neu-border: #CBD5E1;
+      --neg-color: #DC2626;
+      --neg-bg: #FEF2F2;
+      --neg-text: #991B1B;
+      --neg-border: #FECACA;
+      --warn-bg: #FEF3C7;
+      --warn-text: #92400E;
+      --warn-border: #FCD34D;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a[href],
+    button,
+    summary,
+    select,
+    label[for],
+    input[type="radio"],
+    input[type="checkbox"] {
+      cursor: pointer;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      z-index: 100;
+      padding: 10px 16px;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-weight: 700;
+      border-radius: 8px;
+      text-decoration: none;
+    }
+
+    .skip-link:focus {
+      left: 16px;
+    }
+
+    .topbar {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    .topbar-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-size: 1.1875rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .nav-toggle {
+      display: none;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      border: 1px solid var(--border-warm);
+      border-radius: 10px;
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.9375rem;
+      font-weight: 700;
+    }
+
+    .nav-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-decoration: none;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-link:hover {
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+    }
+
+    .nav-link.active {
+      background-color: var(--accent-soft);
+      color: var(--accent-hover);
+      border-color: var(--accent-border);
+      font-weight: 700;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .quota-pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background-color: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-hover);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+
+    .btn-logout {
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid var(--border-warm);
+      border-radius: 10px;
+      background-color: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      font-weight: 600;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-logout:hover {
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+    }
+
+    .main-shell {
+      flex: 1 0 auto;
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .card-elevated {
+      box-shadow: 0 8px 24px rgba(31, 41, 55, 0.05);
+    }
+
+    .w-full {
+      width: 100%;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 12px 18px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      text-decoration: none;
+      text-align: center;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      background-color: #7C2D12;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 16px;
+      border: 1px solid var(--border-warm);
+      border-radius: 10px;
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      text-decoration: none;
+      text-align: center;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-cream);
+      border-color: #D6CCBA;
+    }
+
+    .alerts {
+      margin-bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .alert {
+      margin: 0;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border-warm);
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.9375rem;
+    }
+
+    .alert-error {
+      background-color: var(--neg-bg);
+      border-color: var(--neg-border);
+      color: var(--neg-text);
+    }
+
+    .alert-warning {
+      background-color: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .alert-success {
+      background-color: var(--pos-bg);
+      border-color: var(--pos-border);
+      color: var(--pos-text);
+    }
+
+    .tone-positive {
+      background-color: var(--pos-bg);
+      color: var(--pos-text);
+      border: 1px solid var(--pos-border);
+    }
+
+    .tone-neutral {
+      background-color: var(--neu-bg);
+      color: var(--neu-text);
+      border: 1px solid var(--neu-border);
+    }
+
+    .tone-negative {
+      background-color: var(--neg-bg);
+      color: var(--neg-text);
+      border: 1px solid var(--neg-border);
+    }
+
+    .tone-warning {
+      background-color: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--border-warm);
+      background-color: var(--bg-card);
+      padding: 18px 20px;
+    }
+
+    .footer-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent-hover);
+      text-decoration: underline;
+    }
+
+    .htmx-indicator {
+      display: none;
+    }
+
+    .htmx-request .htmx-indicator,
+    .htmx-request.htmx-indicator {
+      display: block;
+    }
+
+    @media (max-width: 767px) {
+      .main-shell {
+        padding: 20px 16px 40px;
+      }
+
+      .card {
+        padding: 18px;
+      }
+
+      .nav-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .nav-panel {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-warm);
+      }
+
+      .nav-panel.is-open {
+        display: flex;
+      }
+
+      .nav-links {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .nav-actions {
+        justify-content: space-between;
+        padding-top: 6px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Langsung ke konten utama</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{% if request.user.is_authenticated %}{% url 'dashboard:home' %}{% else %}{% url 'account_login' %}{% endif %}" class="brand">
+        ApaKataPublik
+      </a>
+
+      <button
+        type="button"
+        id="mobile-nav-toggle"
+        class="nav-toggle"
+        aria-expanded="false"
+        aria-controls="primary-nav-panel"
+      >
+        Menu
+      </button>
+
+      <div id="primary-nav-panel" class="nav-panel">
+        {% if request.user.is_authenticated %}
+          <nav class="nav-links" aria-label="Navigasi utama">
+            <a
+              href="{% url 'dashboard:home' %}"
+              class="nav-link{% if active_nav == 'home' or request.resolver_match.view_name == 'dashboard:home' %} active{% endif %}"
+              {% if active_nav == 'home' or request.resolver_match.view_name == 'dashboard:home' %}aria-current="page"{% endif %}
+            >Analisis</a>
+            <a
+              href="{% url 'dashboard:history' %}"
+              class="nav-link{% if active_nav == 'history' or request.resolver_match.view_name == 'dashboard:history' %} active{% endif %}"
+              {% if active_nav == 'history' or request.resolver_match.view_name == 'dashboard:history' %}aria-current="page"{% endif %}
+            >Riwayat</a>
+            <a
+              href="{% url 'billing:pricing' %}"
+              class="nav-link{% if active_nav == 'langganan' or request.resolver_match.view_name == 'billing:pricing' %} active{% endif %}"
+              {% if active_nav == 'langganan' or request.resolver_match.view_name == 'billing:pricing' %}aria-current="page"{% endif %}
+            >Langganan</a>
+          </nav>
+
+          <div class="nav-actions">
+            {% if quota %}
+              <span class="quota-pill">
+                {% if quota.has_subscription %}
+                  Langganan Aktif ({{ quota.subscription_daily_used }}/{{ quota.subscription_daily_limit }} hari ini)
+                {% elif quota.credit_balance > 0 and quota.has_free_trial %}
+                  1x Gratis + {{ quota.credit_balance }} Kredit
+                {% elif quota.credit_balance > 0 %}
+                  {{ quota.credit_balance }} Kredit
+                {% elif quota.has_free_trial %}
+                  1x Coba Gratis
+                {% else %}
+                  Kuota Habis
+                {% endif %}
+              </span>
+            {% endif %}
+            <form method="post" action="{% url 'account_logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="btn-logout">Keluar</button>
+            </form>
+          </div>
+        {% else %}
+          <nav class="nav-links" aria-label="Navigasi utama">
+            <a
+              href="{% url 'dashboard:terms' %}"
+              class="nav-link{% if request.resolver_match.view_name == 'dashboard:terms' %} active{% endif %}"
+            >Syarat &amp; Ketentuan</a>
+            <a
+              href="{% url 'dashboard:privacy' %}"
+              class="nav-link{% if request.resolver_match.view_name == 'dashboard:privacy' %} active{% endif %}"
+            >Kebijakan Privasi</a>
+          </nav>
+          <div class="nav-actions">
+            <a href="{% url 'account_login' %}" class="btn-primary">Masuk dengan Google</a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-shell">
+    {% if messages %}
+      <div class="alerts" role="alert">
+        {% for message in messages %}
+          <p class="alert {% if 'error' in message.tags %}alert-error{% elif 'warning' in message.tags %}alert-warning{% elif 'success' in message.tags %}alert-success{% endif %}">
+            {{ message }}
+          </p>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>ApaKataPublik - Studio Analisis Sentimen Komentar YouTube dan Google Play Store</span>
+      <div class="footer-links">
+        <a href="{% url 'dashboard:terms' %}">Syarat &amp; Ketentuan</a>
+        <a href="{% url 'dashboard:privacy' %}">Kebijakan Privasi</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById("mobile-nav-toggle");
+      var panel = document.getElementById("primary-nav-panel");
+      if (toggle && panel) {
+        toggle.addEventListener("click", function () {
+          var expanded = toggle.getAttribute("aria-expanded") === "true";
+          toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+          panel.classList.toggle("is-open", !expanded);
+        });
+        document.addEventListener("keydown", function (evt) {
+          if (evt.key === "Escape" && panel.classList.contains("is-open")) {
+            panel.classList.remove("is-open");
+            toggle.setAttribute("aria-expanded", "false");
+            toggle.focus();
+          }
+        });
+      }
+
+      document.body.addEventListener("htmx:beforeSwap", function (evt) {
+        if (evt.detail.xhr.status === 429 || evt.detail.xhr.status === 403) {
+          evt.detail.shouldSwap = true;
+          evt.detail.isError = false;
+        }
+      });
+    })();
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

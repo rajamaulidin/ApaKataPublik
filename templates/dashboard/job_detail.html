@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block title %}Hasil Analisis: {{ job.source_title|default:job.source_id }} | ApaKataPublik{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .metric-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 768px) {
+      .metric-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .metric-grid-3 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .metric-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    @media (min-width: 860px) {
+      .charts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stat-box {
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      min-width: 0;
+    }
+
+    .stat-label {
+      margin: 0 0 4px;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .stat-value {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .downloads-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .downloads-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 960px) {
+      .downloads-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .keyword-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background-color: var(--bg-cream);
+      border: 1px solid var(--border-warm);
+      font-size: 0.875rem;
+      color: var(--text-primary);
+    }
+
+    .bab4-box {
+      width: 100%;
+      min-height: 150px;
+      padding: 14px;
+      border: 1px solid var(--border-warm);
+      border-radius: 12px;
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.65;
+      resize: vertical;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="mb-4">
+    <a href="{% url 'dashboard:history' %}" class="btn-secondary">Kembali ke Riwayat</a>
+  </div>
+
+  <section class="card card-elevated mb-6" aria-labelledby="job-title">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 flex-1">
+        <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
+          {{ platform_label }} &middot; {{ quota_source_label }} (maks {{ max_comments_display }} komentar)
+        </p>
+        <h1 id="job-title" class="mt-0 mb-2 text-2xl font-extrabold break-words" style="color: var(--text-primary);">
+          {{ job.source_title|default:job.source_id }}
+        </h1>
+        <p class="m-0 text-sm break-all" style="color: var(--text-secondary);">
+          Sumber:
+          <a href="{{ job.source_url }}" target="_blank" rel="noopener noreferrer" class="font-semibold underline" style="color: var(--accent-hover);">
+            {{ job.source_url }}
+          </a>
+        </p>
+      </div>
+      <div class="text-sm" style="color: var(--text-secondary);">
+        <p class="m-0"><strong>Urutan:</strong> {{ sort_order_label }}</p>
+        <p class="mt-1 mb-0"><strong>Dibuat:</strong> {{ job.created_at|date:"d M Y H:i" }} WIB</p>
+      </div>
+    </div>
+  </section>
+
+  {% if is_active or job.status == "FAILED" %}
+    {% include "dashboard/partials/job_status.html" %}
+  {% endif %}
+
+  {% if job.status == "COMPLETED" %}
+    <section class="card mb-6" aria-labelledby="cleaning-heading">
+      <h2 id="cleaning-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+        Statistik Pembersihan Data (Preprocessing)
+      </h2>
+      <div class="metric-grid-4">
+        <div class="stat-box">
+          <p class="stat-label">Komentar Mentah Ditarik</p>
+          <p class="stat-value">{{ raw_count_display }}</p>
+        </div>
+        <div class="stat-box">
+          <p class="stat-label">Duplikat Dibuang</p>
+          <p class="stat-value">{{ dup_removed_display }}</p>
+        </div>
+        <div class="stat-box">
+          <p class="stat-label">Kosong / Noise Dibuang</p>
+          <p class="stat-value">{{ empty_removed_display }}</p>
+        </div>
+        <div class="stat-box">
+          <p class="stat-label">Data Bersih Dianalisis</p>
+          <p class="stat-value">{{ clean_count_display }}</p>
+        </div>
+      </div>
+    </section>
+
+    {% if job.clean_count == 0 %}
+      <section class="card mb-6 tone-warning" role="status" aria-labelledby="zero-clean-heading">
+        <h2 id="zero-clean-heading" class="mt-0 mb-2 text-lg font-extrabold">
+          Tidak Ada Komentar Valid Tersisa Setelah Pembersihan (0 Komentar Bersih)
+        </h2>
+        <p class="mt-0 mb-3 text-sm">
+          Dari {{ raw_count_display }} komentar mentah yang berhasil ditarik, seluruhnya tereliminasi pada tahap pembersihan ({{ dup_removed_display }} komentar duplikat dan {{ empty_removed_display }} komentar kosong, tautan spam, atau karakter non-informatif). Oleh karena itu, pelabelan sentimen, grafik distribusi, dan Word Cloud tidak dibuat.
+        </p>
+        <p class="mt-0 mb-0 text-sm font-semibold">
+          Langkah selanjutnya: Anda tetap dapat mengunduh berkas data mentah (raw.csv) untuk kebutuhan audit penelitian, atau menganalisis sumber lain yang memiliki komentar lebih informatif.
+        </p>
+      </section>
+
+      <section class="card mb-6" aria-labelledby="downloads-empty-heading">
+        <h2 id="downloads-empty-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
+          Unduhan Berkas Tersedia
+        </h2>
+        {% if has_raw_csv %}
+          <div class="downloads-grid">
+            <a href="{% url 'dashboard:download_asset' job.id 'raw_csv' %}" class="btn-primary">
+              Download CSV Data Mentah (raw.csv)
+            </a>
+          </div>
+        {% else %}
+          <p class="m-0 text-sm" style="color: var(--text-secondary);">
+            Berkas unduhan telah melewati masa penyimpanan 30 hari dan dibersihkan otomatis.
+          </p>
+        {% endif %}
+      </section>
+
+      {% if job.bab4_summary %}
+        <section class="card mb-6" aria-labelledby="bab4-empty-heading">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 id="bab4-empty-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
+              Ringkasan Hasil Siap Salin (Bab 4)
+            </h2>
+            <div class="flex items-center gap-3">
+              <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
+              <button type="button" id="copy-bab4-btn" class="btn-secondary">Salin Ringkasan Bab 4</button>
+            </div>
+          </div>
+          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis siap salin">{{ job.bab4_summary }}</textarea>
+        </section>
+      {% endif %}
+    {% else %}
+      <section class="card mb-6" aria-labelledby="sentiment-heading">
+        <h2 id="sentiment-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+          Ringkasan Hasil Klasifikasi Sentimen
+        </h2>
+        <div class="metric-grid-3 mb-6">
+          {% for item in sentiment_cards %}
+            <div class="rounded-xl p-4 tone-{{ item.tone }}">
+              <p class="m-0 text-sm font-bold">{{ item.label }}</p>
+              <p class="mt-1 mb-0 text-2xl font-extrabold">{{ item.count_display }} komentar</p>
+              <p class="mt-1 mb-0 text-sm font-semibold">{{ item.pct_display }} dari data bersih</p>
+            </div>
+          {% endfor %}
+        </div>
+
+        <div class="charts-grid">
+          <div class="stat-box">
+            <h3 class="mt-0 mb-3 text-base font-bold" style="color: var(--text-primary);">
+              Jumlah Komentar per Kategori Sentimen
+            </h3>
+            <div style="position: relative; height: 280px;">
+              <canvas id="sentiment-bar-chart" aria-label="Grafik batang distribusi sentimen"></canvas>
+            </div>
+          </div>
+          <div class="stat-box">
+            <h3 class="mt-0 mb-3 text-base font-bold" style="color: var(--text-primary);">
+              Proporsi Persentase Sentimen (%)
+            </h3>
+            <div style="position: relative; height: 280px;">
+              <canvas id="sentiment-doughnut-chart" aria-label="Grafik donat persentase sentimen"></canvas>
+            </div>
+          </div>
+        </div>
+        {{ chart_payload|json_script:"sentiment-chart-data" }}
+      </section>
+
+      <section class="card mb-6" aria-labelledby="eval-heading">
+        <h2 id="eval-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
+          Metrik Evaluasi Model &amp; Panduan Non-IT
+        </h2>
+        <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+          Pelabelan dilakukan dengan model <code>{{ benchmark_model }}</code> menggunakan teks Bahasa Indonesia yang sudah dibersihkan dan dinormalisasi (tanpa pemotongan kata dasar agar makna negasi seperti &ldquo;tidak bagus&rdquo; tetap terbaca).
+        </p>
+
+        <div class="metric-grid-4 mb-4">
+          <div class="stat-box">
+            <p class="stat-label">Benchmark Accuracy ({{ benchmark_dataset }})</p>
+            <p class="stat-value">{{ benchmark_accuracy_display }}</p>
+          </div>
+          <div class="stat-box">
+            <p class="stat-label">Benchmark F1-Macro ({{ benchmark_dataset }})</p>
+            <p class="stat-value">{{ benchmark_f1_display }}</p>
+          </div>
+          <div class="stat-box">
+            <p class="stat-label">Rata-rata Confidence Score Job Ini</p>
+            <p class="stat-value">{{ avg_confidence_pct_display }}</p>
+            <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">Skor mentah: {{ avg_confidence_score_display }}</p>
+          </div>
+          <div class="stat-box">
+            <p class="stat-label">Prediksi Keyakinan Tinggi (&ge; 0,80)</p>
+            <p class="stat-value">{{ high_confidence_ratio_display }}</p>
+          </div>
+        </div>
+
+        <div class="rounded-xl p-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
+          <p class="m-0 text-sm font-bold" style="color: var(--accent-hover);">
+            Cara Membaca Angka Ini untuk Laporan / Bab 4
+          </p>
+          <p class="mt-1 mb-0 text-sm" style="color: var(--text-primary);">
+            Skor <strong>{{ benchmark_accuracy_display }} Accuracy</strong> dan <strong>{{ benchmark_f1_display }} F1-Macro</strong> berasal dari pengujian resmi model pada dataset acuan <strong>{{ benchmark_dataset }}</strong> yang sudah memiliki label manual. Karena komentar baru yang baru saja ditarik belum memiliki label manual (ground truth), keandalan prediksi pada data baru Anda diukur melalui rata-rata <em>confidence score</em> ({{ avg_confidence_pct_display }}) serta porsi komentar berkeyakinan tinggi ({{ high_confidence_ratio_display }}).
+          </p>
+        </div>
+      </section>
+
+      {% if top_keywords %}
+        <section class="card mb-6" aria-labelledby="keywords-heading">
+          <h2 id="keywords-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
+            Kata Kunci Paling Sering Muncul (Setelah Pembersihan &amp; Stemming)
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            {% for kw in top_keywords %}
+              <span class="keyword-chip">
+                <strong>{{ kw.word }}</strong>
+                <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+              </span>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="card mb-6" aria-labelledby="downloads-heading">
+        <h2 id="downloads-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
+          Unduh Data CSV &amp; Visualisasi PNG (300 DPI)
+        </h2>
+        <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+          Semua berkas disimpan privat khusus untuk akun Anda dan tersedia selama 30 hari
+          {% if job.assets_expired_at %}(hingga {{ job.assets_expired_at|date:"d M Y" }}){% endif %}.
+        </p>
+
+        {% if assets_expired or not has_raw_csv %}
+          <div class="rounded-xl p-4 tone-warning" role="status">
+            Berkas unduhan CSV dan PNG untuk analisis ini telah melewati masa penyimpanan 30 hari dan dibersihkan otomatis. Ringkasan statistik dan narasi Bab 4 tetap tersimpan di halaman ini.
+          </div>
+        {% else %}
+          <div class="downloads-grid mb-6">
+            {% if has_raw_csv %}
+              <a href="{% url 'dashboard:download_asset' job.id 'raw_csv' %}" class="btn-secondary">
+                Download Data Mentah (raw.csv)
+              </a>
+            {% endif %}
+            {% if has_clean_csv %}
+              <a href="{% url 'dashboard:download_asset' job.id 'clean_csv' %}" class="btn-secondary">
+                Download Data Bersih (clean.csv)
+              </a>
+            {% endif %}
+            {% if has_labeled_csv %}
+              <a href="{% url 'dashboard:download_asset' job.id 'labeled_csv' %}" class="btn-primary">
+                Download Data Berlabel (labeled.csv)
+              </a>
+            {% endif %}
+            {% if has_chart_png %}
+              <a href="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}" class="btn-secondary">
+                Download Grafik Distribusi (PNG 300 DPI)
+              </a>
+            {% endif %}
+            {% if has_wordcloud_png %}
+              <a href="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}" class="btn-secondary">
+                Download Word Cloud (PNG 300 DPI)
+              </a>
+            {% endif %}
+          </div>
+
+          {% if has_chart_png or has_wordcloud_png %}
+            <div class="charts-grid">
+              {% if has_chart_png %}
+                <figure class="m-0 stat-box">
+                  <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+                    Pratinjau Grafik Distribusi PNG
+                  </figcaption>
+                  <img
+                    src="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}"
+                    alt="Grafik distribusi sentimen resolusi tinggi untuk {{ job.source_title|default:job.source_id }}"
+                    width="850"
+                    height="520"
+                    class="w-full h-auto rounded-lg"
+                  />
+                </figure>
+              {% endif %}
+              {% if has_wordcloud_png %}
+                <figure class="m-0 stat-box">
+                  <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+                    Pratinjau Word Cloud PNG
+                  </figcaption>
+                  <img
+                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}"
+                    alt="Word cloud kata kunci dominan untuk {{ job.source_title|default:job.source_id }}"
+                    width="1000"
+                    height="563"
+                    class="w-full h-auto rounded-lg"
+                  />
+                </figure>
+              {% endif %}
+            </div>
+          {% endif %}
+        {% endif %}
+      </section>
+
+      {% if job.bab4_summary %}
+        <section class="card" aria-labelledby="bab4-heading">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 id="bab4-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
+                Ringkasan Hasil Siap Salin (Bab 4)
+              </h2>
+              <p class="mt-1 mb-0 text-sm" style="color: var(--text-secondary);">
+                Salin paragraf berikut untuk draf awal pembahasan hasil analisis sentimen pada laporan Anda.
+              </p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
+              <button type="button" id="copy-bab4-btn" class="btn-primary">Salin Ringkasan Bab 4</button>
+            </div>
+          </div>
+          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis siap salin">{{ job.bab4_summary }}</textarea>
+        </section>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  {% if job.status == "COMPLETED" and job.clean_count > 0 %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  {% endif %}
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      var copyBtn = document.getElementById("copy-bab4-btn");
+      var summaryEl = document.getElementById("bab4-summary-text");
+      var feedbackEl = document.getElementById("copy-bab4-feedback");
+      if (copyBtn && summaryEl) {
+        copyBtn.addEventListener("click", function () {
+          var text = summaryEl.value;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              if (feedbackEl) feedbackEl.textContent = "Ringkasan berhasil disalin.";
+            }).catch(function () {
+              summaryEl.select();
+              document.execCommand("copy");
+              if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
+            });
+          } else {
+            summaryEl.select();
+            document.execCommand("copy");
+            if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
+          }
+        });
+      }
+
+      var dataEl = document.getElementById("sentiment-chart-data");
+      if (dataEl && typeof Chart !== "undefined") {
+        var payload = JSON.parse(dataEl.textContent);
+        var barCanvas = document.getElementById("sentiment-bar-chart");
+        if (barCanvas) {
+          new Chart(barCanvas, {
+            type: "bar",
+            data: {
+              labels: payload.labels,
+              datasets: [{
+                label: "Jumlah Komentar",
+                data: payload.counts,
+                backgroundColor: payload.colors,
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+          });
+        }
+
+        var doughnutCanvas = document.getElementById("sentiment-doughnut-chart");
+        if (doughnutCanvas) {
+          new Chart(doughnutCanvas, {
+            type: "doughnut",
+            data: {
+              labels: payload.labels,
+              datasets: [{
+                data: payload.percentages,
+                backgroundColor: payload.colors,
+                borderWidth: 2,
+                borderColor: "#FFFFFF"
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: "bottom" }
+              }
+            }
+          });
+        }
+      }
+    });
+  </script>
+{% endblock %}

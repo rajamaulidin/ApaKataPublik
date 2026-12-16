@@ -1,0 +1,522 @@
+import uuid
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import override_settings
+
+from analyzer.models import AnalysisJob
+from analyzer.nlp import MODEL_BENCHMARK_METADATA
+from analyzer.validators import TargetProbeResult
+from billing.models import CreditLedger
+
+
+def _make_user(username: str, **kwargs):
+    defaults = {"email": f"{username}@example.com"}
+    defaults.update(kwargs)
+    return get_user_model().objects.create_user(username=username, **defaults)
+
+
+@pytest.mark.django_db
+def test_unauthenticated_redirects_to_google_login(client):
+    for path in ("/", "/history/", "/jobs/create/"):
+        resp = client.get(path)
+        assert resp.status_code == 302
+        assert "/accounts/login/" in resp["Location"]
+
+    post_resp = client.post("/jobs/create/", {"source_url": "https://youtu.be/dQw4w9WgXcQ"})
+    assert post_resp.status_code == 302
+    assert "/accounts/login/" in post_resp["Location"]
+
+
+@pytest.mark.django_db
+def test_validate_invalid_url_returns_error_without_deducting_quota(client):
+    cache.clear()
+    user = _make_user("val_invalid")
+    client.force_login(user)
+
+    resp = client.post(
+        "/validate/",
+        {"source_url": "http://127.0.0.1/admin", "sort_order": "NEWEST"},
+    )
+    assert resp.status_code == 200
+    body = resp.content.decode("utf-8")
+    assert "Domain URL tidak diizinkan" in body
+
+    # Also submitting invalid URL directly to /jobs/create/ must NOT deduct quota
+    create_resp = client.post(
+        "/jobs/create/",
+        {"source_url": "http://169.254.169.254/latest/meta-data", "sort_order": "NEWEST"},
+        follow=True,
+    )
+    assert create_resp.status_code == 200
+
+    user.refresh_from_db()
+    assert user.free_trial_used is False
+    assert user.credit_balance == 0
+    assert AnalysisJob.objects.filter(user=user).count() == 0
+
+
+@pytest.mark.django_db
+def test_create_job_happy_path_reserves_quota_and_dispatches_task(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("create_happy")
+    client.force_login(user)
+
+    def fake_probe(url, sort_order="NEWEST"):
+        return TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video Uji Sentimen Publik",
+            error_message=None,
+        )
+
+    dispatched_ids = []
+    monkeypatch.setattr(dashboard_views, "probe_target_availability", fake_probe)
+    monkeypatch.setattr(dashboard_views.run_analysis_job, "delay", lambda jid: dispatched_ids.append(jid))
+
+    resp = client.post(
+        "/jobs/create/",
+        {
+            "source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "sort_order": "NEWEST",
+        },
+    )
+    assert resp.status_code == 302
+
+    job = AnalysisJob.objects.get(user=user)
+    assert resp["Location"] == f"/jobs/{job.id}/"
+    assert job.platform == AnalysisJob.Platform.YOUTUBE
+    assert job.source_id == "dQw4w9WgXcQ"
+    assert job.source_title == "Video Uji Sentimen Publik"
+    assert job.sort_order == AnalysisJob.SortOrder.NEWEST
+    assert job.quota_source == AnalysisJob.QuotaSource.FREE
+    assert job.max_comments == 500
+    assert job.status == AnalysisJob.Status.QUEUED
+    assert dispatched_ids == [str(job.id)]
+
+    user.refresh_from_db()
+    assert user.free_trial_used is True
+
+
+@pytest.mark.django_db
+def test_create_job_respects_explicit_credit_choice_when_both_available(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("both_quota", free_trial_used=False, credit_balance=1)
+    client.force_login(user)
+
+    home_resp = client.get("/")
+    assert home_resp.status_code == 200
+    home_html = home_resp.content.decode("utf-8")
+    assert 'name="preferred_source"' in home_html
+    assert 'value="FREE"' in home_html
+    assert 'value="CREDIT"' in home_html
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="PLAYSTORE",
+            source_id="com.contoh.app",
+            title="Aplikasi Contoh",
+            error_message=None,
+        ),
+    )
+    dispatched = []
+    monkeypatch.setattr(dashboard_views.run_analysis_job, "delay", lambda jid: dispatched.append(jid))
+
+    resp = client.post(
+        "/jobs/create/",
+        {
+            "source_url": "https://play.google.com/store/apps/details?id=com.contoh.app",
+            "sort_order": "RELEVANT",
+            "preferred_source": "CREDIT",
+        },
+    )
+    assert resp.status_code == 302
+
+    job = AnalysisJob.objects.get(user=user)
+    assert job.quota_source == AnalysisJob.QuotaSource.CREDIT
+    assert job.max_comments == 3000
+    assert job.sort_order == AnalysisJob.SortOrder.RELEVANT
+    assert dispatched == [str(job.id)]
+
+    user.refresh_from_db()
+    assert user.credit_balance == 0
+    assert user.free_trial_used is False
+    assert CreditLedger.objects.filter(
+        user=user,
+        job_id=job.id,
+        reason=CreditLedger.Reason.CONSUME,
+        delta=-1,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_create_job_without_quota_redirects_to_langganan(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("no_quota", free_trial_used=True, credit_balance=0)
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video Valid",
+            error_message=None,
+        ),
+    )
+
+    resp = client.post(
+        "/jobs/create/",
+        {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    assert resp.status_code == 302
+    assert resp["Location"] == "/langganan/"
+    assert AnalysisJob.objects.filter(user=user).count() == 0
+
+    followed = client.get(resp["Location"])
+    assert followed.status_code == 200
+    assert "Kuota habis" in followed.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_anti_idor_blocks_other_user_from_detail_status_and_downloads(client, tmp_path):
+    user_a = _make_user("owner_a")
+    user_b = _make_user("intruder_b")
+
+    job = AnalysisJob.objects.create(
+        user=user_a,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Privasi Pengguna A",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+        raw_count=10,
+        clean_count=8,
+        raw_csv_path="",
+    )
+
+    job_dir = tmp_path / str(job.id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    raw_file = job_dir / "raw.csv"
+    raw_file.write_bytes(b"\xef\xbb\xbfcomment_id,text\n1,rahasia\n")
+    job.raw_csv_path = f"{job.id}/raw.csv"
+    job.save(update_fields=["raw_csv_path"])
+
+    client.force_login(user_b)
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        assert client.get(f"/jobs/{job.id}/").status_code == 404
+        assert client.get(f"/jobs/{job.id}/status/").status_code == 404
+        assert client.get(f"/jobs/{job.id}/download/raw_csv/").status_code == 404
+        assert client.get(f"/history/").status_code == 200
+        assert str(job.id) not in client.get("/history/").content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_download_asset_serves_private_file_for_owner_and_404_when_missing(client, tmp_path):
+    owner = _make_user("dl_owner")
+    job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.PLAYSTORE,
+        source_url="https://play.google.com/store/apps/details?id=com.example.app",
+        source_id="com.example.app",
+        source_title="App Uji",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+        raw_count=3,
+        clean_count=2,
+    )
+
+    job_dir = tmp_path / str(job.id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    csv_bytes = b"\xef\xbb\xbfcomment_id,author,text\nc1,Budi,Bagus sekali\n"
+    png_bytes = b"\x89PNG\r\n\x1a\nfake-chart-bytes"
+    (job_dir / "raw.csv").write_bytes(csv_bytes)
+    (job_dir / "chart_distribution.png").write_bytes(png_bytes)
+
+    job.raw_csv_path = f"{job.id}/raw.csv"
+    job.chart_dist_png_path = f"{job.id}/chart_distribution.png"
+    job.clean_csv_path = None
+    job.labeled_csv_path = f"{job.id}/missing_labeled.csv"
+    job.save()
+
+    outside_secret = tmp_path.parent / "secret_outside.txt"
+    outside_secret.write_text("SECRET", encoding="utf-8")
+
+    client.force_login(owner)
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        resp_csv = client.get(f"/jobs/{job.id}/download/raw_csv/")
+        assert resp_csv.status_code == 200
+        assert resp_csv["Content-Disposition"].startswith("attachment;")
+        content_csv = b"".join(resp_csv.streaming_content)
+        resp_csv.close()
+        assert content_csv == csv_bytes
+
+        resp_png = client.get(f"/jobs/{job.id}/download/chart_dist_png/")
+        assert resp_png.status_code == 200
+        assert resp_png["Content-Disposition"].startswith("attachment;")
+        content_png = b"".join(resp_png.streaming_content)
+        resp_png.close()
+        assert content_png == png_bytes
+
+        assert client.get(f"/jobs/{job.id}/download/clean_csv/").status_code == 404
+        assert client.get(f"/jobs/{job.id}/download/labeled_csv/").status_code == 404
+        assert client.get(f"/jobs/{job.id}/download/unknown_type/").status_code == 404
+
+        job.wordcloud_png_path = "../secret_outside.txt"
+        job.save(update_fields=["wordcloud_png_path"])
+        assert client.get(f"/jobs/{job.id}/download/wordcloud_png/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_job_detail_handles_zero_clean_comments_gracefully(client):
+    owner = _make_user("zero_clean")
+    job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Video Spam Only",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+        raw_count=12,
+        duplicate_removed_count=7,
+        empty_removed_count=5,
+        clean_count=0,
+        sentiment_summary=None,
+        avg_confidence=None,
+        bab4_summary="Seluruh komentar tereliminasi dan raw.csv tetap tersedia.",
+        raw_csv_path=f"{uuid.uuid4()}/raw.csv",
+        clean_csv_path=None,
+        labeled_csv_path=None,
+        chart_dist_png_path=None,
+        wordcloud_png_path=None,
+    )
+
+    client.force_login(owner)
+    resp = client.get(f"/jobs/{job.id}/")
+    assert resp.status_code == 200
+    html = resp.content.decode("utf-8")
+    assert "0 komentar bersih" in html.lower() or "tidak ada komentar valid" in html.lower()
+    assert f"/jobs/{job.id}/download/raw_csv/" in html
+    assert f"/jobs/{job.id}/download/labeled_csv/" not in html
+    assert f"/jobs/{job.id}/download/chart_dist_png/" not in html
+    assert f"/jobs/{job.id}/download/wordcloud_png/" not in html
+
+
+@pytest.mark.django_db
+def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
+    owner = _make_user("completed_view")
+    job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Analisis Kebijakan Publik",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+        raw_count=120,
+        duplicate_removed_count=15,
+        empty_removed_count=5,
+        clean_count=100,
+        sentiment_summary={
+            "counts": {"Positif": 60, "Netral": 25, "Negatif": 15},
+            "percentages": {"Positif": 60.0, "Netral": 25.0, "Negatif": 15.0},
+            "high_confidence_ratio": 84.5,
+            "benchmark": dict(MODEL_BENCHMARK_METADATA),
+            "top_keywords": [("bagus", 30), ("kebijakan", 20)],
+        },
+        avg_confidence=0.8912,
+        bab4_summary="Ringkasan hasil penelitian Bab 4 siap salin.",
+        raw_csv_path=f"{uuid.uuid4()}/raw.csv",
+        clean_csv_path=f"{uuid.uuid4()}/clean.csv",
+        labeled_csv_path=f"{uuid.uuid4()}/labeled.csv",
+        chart_dist_png_path=f"{uuid.uuid4()}/chart_distribution.png",
+        wordcloud_png_path=f"{uuid.uuid4()}/wordcloud.png",
+    )
+
+    client.force_login(owner)
+    resp = client.get(f"/jobs/{job.id}/")
+    assert resp.status_code == 200
+    html = resp.content.decode("utf-8")
+    assert "93,20%" in html
+    assert "91,02%" in html
+    assert "89,12%" in html or "0.8912" in html
+    assert "Ringkasan hasil penelitian Bab 4 siap salin." in html
+    assert "Salin Ringkasan Bab 4" in html
+    assert f"/jobs/{job.id}/download/labeled_csv/" in html
+    assert f"/jobs/{job.id}/download/chart_dist_png/" in html
+    assert f"/jobs/{job.id}/download/wordcloud_png/" in html
+
+    status_resp = client.get(f"/jobs/{job.id}/status/")
+    assert status_resp.status_code == 200
+    assert 'every 3s' not in status_resp.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_validate_endpoint_rate_limited(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("rl_user")
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video RL",
+            error_message=None,
+        ),
+    )
+
+    for _ in range(15):
+        resp = client.post(
+            "/validate/",
+            {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+        )
+        assert resp.status_code == 200
+
+    blocked = client.post(
+        "/validate/",
+        {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    assert blocked.status_code in (403, 429)
+
+
+@pytest.mark.django_db
+def test_create_job_endpoint_rate_limited(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("rl_create_user", free_trial_used=True, credit_balance=0)
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video RL",
+            error_message=None,
+        ),
+    )
+
+    for _ in range(10):
+        resp = client.post(
+            "/jobs/create/",
+            {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+        )
+        assert resp.status_code == 302
+
+    blocked = client.post(
+        "/jobs/create/",
+        {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    assert blocked.status_code in (403, 429)
+
+
+@pytest.mark.django_db
+def test_legal_pages_public_and_nav_uses_langganan(client):
+    terms_resp = client.get("/terms/")
+    assert terms_resp.status_code == 200
+    terms_html = terms_resp.content.decode("utf-8")
+    assert "Syarat" in terms_html
+    assert "doku" not in terms_html.lower()
+    assert "harga" not in terms_html.lower()
+
+    privacy_resp = client.get("/privacy/")
+    assert privacy_resp.status_code == 200
+    privacy_html = privacy_resp.content.decode("utf-8")
+    assert "Privasi" in privacy_html
+    assert "doku" not in privacy_html.lower()
+    assert "harga" not in privacy_html.lower()
+
+    user = _make_user("nav_user")
+    client.force_login(user)
+    home_resp = client.get("/")
+    assert home_resp.status_code == 200
+    home_html = home_resp.content.decode("utf-8")
+    assert "Analisis" in home_html
+    assert "Riwayat" in home_html
+    assert "Langganan" in home_html
+    assert "Extract Comment &amp; Analysis" in home_html or "Extract Comment & Analysis" in home_html
+    assert "w-full" in home_html
+    assert "Yang Akan Anda Dapatkan" in home_html
+    assert "/accounts/logout/" in home_html
+    assert "doku" not in home_html.lower()
+    assert "harga" not in home_html.lower()
+
+
+@pytest.mark.django_db
+def test_active_job_polls_every_3s_and_history_lists_user_jobs(client):
+    owner = _make_user("poll_owner")
+    other = _make_user("poll_other")
+
+    active_job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Video Sedang Diproses",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.CRAWLING,
+        progress_percent=25,
+    )
+    AnalysisJob.objects.create(
+        user=other,
+        platform=AnalysisJob.Platform.PLAYSTORE,
+        source_url="https://play.google.com/store/apps/details?id=com.other.app",
+        source_id="com.other.app",
+        source_title="App Milik Orang Lain",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+    )
+
+    client.force_login(owner)
+    detail_resp = client.get(f"/jobs/{active_job.id}/")
+    assert detail_resp.status_code == 200
+    detail_html = detail_resp.content.decode("utf-8")
+    assert f'/jobs/{active_job.id}/status/' in detail_html
+    assert 'every 3s' in detail_html
+
+    status_resp = client.get(f"/jobs/{active_job.id}/status/")
+    assert status_resp.status_code == 200
+    status_html = status_resp.content.decode("utf-8")
+    assert 'every 3s' in status_html
+    assert "25%" in status_html
+
+    history_resp = client.get("/history/")
+    assert history_resp.status_code == 200
+    history_html = history_resp.content.decode("utf-8")
+    assert "Video Sedang Diproses" in history_html
+    assert "App Milik Orang Lain" not in history_html

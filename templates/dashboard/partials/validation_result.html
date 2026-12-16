@@ -1,0 +1,20 @@
+{% if rate_limit_error %}
+  <div class="mt-4 rounded-xl p-4 tone-negative" role="alert">
+    <p class="m-0 text-sm font-bold">Terlalu Banyak Permintaan</p>
+    <p class="mt-1 mb-0 text-sm">{{ rate_limit_error }}</p>
+  </div>
+{% elif result.valid %}
+  <div class="mt-4 rounded-xl p-4 tone-positive" role="status">
+    <p class="m-0 text-sm font-bold">Validasi Berhasil ({{ platform_label }})</p>
+    <p class="mt-1 mb-0 text-sm font-semibold">{{ result.title|default:result.source_id }}</p>
+    <p class="mt-1 mb-0 text-xs">
+      ID Sumber: <code>{{ result.source_id }}</code>. Komentar tersedia dan siap diproses. Klik tombol <strong>Extract Comment &amp; Analysis</strong> di bawah untuk memulai.
+    </p>
+  </div>
+{% else %}
+  <div class="mt-4 rounded-xl p-4 tone-negative" role="alert">
+    <p class="m-0 text-sm font-bold">Validasi Gagal</p>
+    <p class="mt-1 mb-0 text-sm">{{ result.error_message }}</p>
+    <p class="mt-1 mb-0 text-xs">Kuota analisis Anda tidak terpotong. Periksa kembali tautan lalu coba uji ulang.</p>
+  </div>
+{% endif %}

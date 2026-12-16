@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Syarat dan Ketentuan | ApaKataPublik{% endblock %}
+
+{% block content %}
+  <article class="card card-elevated max-w-3xl mx-auto">
+    <h1 class="mt-0 mb-2 text-2xl sm:text-3xl font-extrabold" style="color: var(--text-primary);">
+      Syarat &amp; Ketentuan Layanan
+    </h1>
+    <p class="mt-0 mb-6 text-sm" style="color: var(--text-secondary);">
+      Terakhir diperbarui: Desember 2026
+    </p>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">1. Ruang Lingkup Layanan</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        ApaKataPublik menyediakan layanan ekstraksi komentar publik dari tautan resmi YouTube dan Google Play Store, pembersihan teks Bahasa Indonesia, pelabelan sentimen otomatis, serta pembuatan aset visualisasi dan berkas CSV untuk kebutuhan penelitian, evaluasi konten, maupun riset pasar.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">2. Akun dan Penggunaan yang Diizinkan</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Pengguna masuk menggunakan akun Google OAuth yang sah. Setiap akun memperoleh 1x percobaan gratis (maksimal 500 komentar). Penggunaan otomasi tidak sah atau upaya penyalahgunaan antarmuka dibatasi melalui pembatasan laju permintaan (rate limiting).
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">3. Kuota, Paket Langganan, dan Pembayaran QRIS</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Seluruh transaksi paket kredit satuan maupun paket langganan mingguan/bulanan diproses secara satu kali (non-berulang) khusus menggunakan metode pembayaran QRIS. Kuota atau masa aktif langganan ditambahkan otomatis segera setelah konfirmasi pembayaran diterima.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Perlindungan dan Pengembalian Kuota</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Validasi tautan yang tidak valid, video atau aplikasi tidak ditemukan, serta komentar yang dinonaktifkan atau kosong tidak akan memotong kuota Anda. Apabila terjadi kegagalan teknis server selama pemrosesan latar belakang, kuota atau kredit yang telah dipesan untuk pekerjaan tersebut dikembalikan secara otomatis.
+      </p>
+    </section>
+
+    <section>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">5. Retensi Berkas Unduhan</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Berkas unduhan CSV dan gambar PNG disimpan secara privat khusus untuk pemilik akun selama 30 hari sejak analisis selesai, dan dihapus otomatis setelah masa penyimpanan berakhir.
+      </p>
+    </section>
+  </article>
+{% endblock %}

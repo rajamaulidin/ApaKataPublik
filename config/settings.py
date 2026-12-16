@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "accounts",
     "billing",
     "analyzer",
+    "dashboard",
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
@@ -77,8 +78,11 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "django_ratelimit.middleware.RatelimitMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+RATELIMIT_VIEW = "dashboard.views.ratelimited_view"
 
 ROOT_URLCONF = "config.urls"
 

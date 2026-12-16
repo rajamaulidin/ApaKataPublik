@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+
+{% block title %}Analisis Sentimen Komentar | ApaKataPublik{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (min-width: 960px) {
+      .studio-grid {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      }
+    }
+
+    .form-field {
+      margin-bottom: 18px;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .form-control {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border: 1px solid #CFC6B4;
+      border-radius: 10px;
+      background-color: #FFFFFF;
+      color: var(--text-primary);
+      font-size: 0.9375rem;
+      font-family: inherit;
+    }
+
+    .form-control:hover {
+      border-color: #A89F8D;
+    }
+
+    .form-help {
+      margin: 6px 0 0;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .quota-choice-group {
+      border: 1px solid var(--border-warm);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 0 0 18px;
+      background-color: var(--bg-cream);
+    }
+
+    .quota-choice-group legend {
+      padding: 0 6px;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .quota-options {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    @media (min-width: 600px) {
+      .quota-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .quota-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-height: 44px;
+      padding: 12px;
+      border: 1px solid var(--border-warm);
+      border-radius: 10px;
+      background-color: var(--bg-card);
+    }
+
+    .quota-option input[type="radio"] {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .preview-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .preview-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background-color: var(--bg-cream);
+      border: 1px solid var(--border-warm);
+    }
+
+    .preview-step {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background-color: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-hover);
+      font-size: 0.8125rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .cta-single-line {
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <section class="mb-6">
+    <h1 class="mt-0 mb-2 text-2xl sm:text-3xl font-extrabold tracking-tight" style="color: var(--text-primary);">
+      Analisis Sentimen Komentar Publik
+    </h1>
+    <p class="m-0 max-w-3xl text-base" style="color: var(--text-secondary);">
+      Tempel tautan video YouTube atau aplikasi Google Play Store. Sistem menarik komentar, membersihkan teks Bahasa Indonesia, melabeli sentimen, dan menyiapkan grafik serta ringkasan siap salin untuk laporan Anda.
+    </p>
+  </section>
+
+  {% if not quota.can_run %}
+    <section class="card mb-6 tone-warning" role="status">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="m-0 text-sm font-bold">Kuota Analisis Anda Saat Ini Habis</p>
+          <p class="mt-1 mb-0 text-sm">
+            {% if quota.has_subscription %}
+              Batas harian langganan ({{ quota.subscription_daily_limit }} analisis/hari) sudah tercapai dan akan direset pukul 00:00 WIB.
+            {% else %}
+              Percobaan gratis telah digunakan dan saldo kredit Anda 0. Isi ulang kredit atau aktifkan langganan melalui halaman Langganan.
+            {% endif %}
+          </p>
+        </div>
+        <a href="{% url 'billing:pricing' %}" class="btn-primary">Buka Halaman Langganan</a>
+      </div>
+    </section>
+  {% endif %}
+
+  <div class="studio-grid">
+    <section class="card card-elevated min-w-0" aria-labelledby="form-heading">
+      <h2 id="form-heading" class="mt-0 mb-1 text-xl font-extrabold" style="color: var(--text-primary);">
+        Mulai Ekstraksi &amp; Analisis
+      </h2>
+      <p class="mt-0 mb-5 text-sm" style="color: var(--text-secondary);">
+        Anda dapat memeriksa ketersediaan link terlebih dahulu tanpa memotong kuota.
+      </p>
+
+      <form id="analysis-form" method="post" action="{% url 'dashboard:create_job' %}">
+        {% csrf_token %}
+
+        <div class="form-field">
+          <label for="source_url" class="form-label">
+            Link Video YouTube atau Aplikasi Google Play Store
+          </label>
+          <input
+            id="source_url"
+            name="source_url"
+            type="text"
+            inputmode="url"
+            class="form-control"
+            required
+            placeholder="https://www.youtube.com/watch?v=... atau https://play.google.com/store/apps/details?id=..."
+            autocomplete="off"
+          />
+          <p class="form-help">
+            Format didukung: <code>youtube.com/watch?v=</code>, <code>youtu.be/</code>, <code>youtube.com/shorts/</code>, dan <code>play.google.com/store/apps/details?id=</code>.
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="sort_order" class="form-label">
+            Urutan Komentar atau Ulasan
+          </label>
+          <select id="sort_order" name="sort_order" class="form-control">
+            <option value="NEWEST" selected>Terbaru (disarankan untuk tren opini terkini)</option>
+            <option value="RELEVANT">Paling Relevan (komentar atau ulasan teratas)</option>
+          </select>
+          <p class="form-help">
+            Untuk Google Play Store, ulasan diambil dengan setelan Bahasa Indonesia (<code>id</code>). Untuk YouTube, sistem mengambil komentar utama (top-level).
+          </p>
+        </div>
+
+        {% if quota.can_choose_free_or_credit %}
+          <fieldset class="quota-choice-group">
+            <legend>Pilih Sumber Kuota untuk Analisis Ini</legend>
+            <div class="quota-options">
+              <label for="source_free" class="quota-option">
+                <input id="source_free" type="radio" name="preferred_source" value="FREE" checked />
+                <span>
+                  <span class="block text-sm font-bold" style="color: var(--text-primary);">1x Percobaan Gratis</span>
+                  <span class="block text-xs" style="color: var(--text-secondary);">Maksimal 500 komentar</span>
+                </span>
+              </label>
+              <label for="source_credit" class="quota-option">
+                <input id="source_credit" type="radio" name="preferred_source" value="CREDIT" />
+                <span>
+                  <span class="block text-sm font-bold" style="color: var(--text-primary);">Gunakan 1 Kredit</span>
+                  <span class="block text-xs" style="color: var(--text-secondary);">Maksimal 3.000 komentar (sisa {{ quota.credit_balance }} kredit)</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        {% else %}
+          <div class="mb-5 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
+            <p class="m-0 text-sm" style="color: var(--text-secondary);">
+              <strong style="color: var(--text-primary);">Kuota aktif:</strong>
+              {% if quota.has_subscription %}
+                Langganan Aktif (maks 5.000 komentar, {{ quota.subscription_daily_used }}/{{ quota.subscription_daily_limit }} terpakai hari ini).
+              {% elif quota.has_free_trial %}
+                1x Percobaan Gratis (maks 500 komentar).
+              {% elif quota.credit_balance > 0 %}
+                Saldo Kredit {{ quota.credit_balance }}x (maks 3.000 komentar per analisis).
+              {% else %}
+                Tidak ada kuota tersisa. Pembelian kredit atau langganan tersedia via QRIS.
+              {% endif %}
+            </p>
+          </div>
+        {% endif %}
+
+        <div class="mb-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            class="btn-secondary"
+            hx-post="{% url 'dashboard:validate_url' %}"
+            hx-include="#analysis-form"
+            hx-target="#validation-result"
+            hx-swap="innerHTML"
+            hx-indicator="#validate-loading"
+          >
+            Periksa Ketersediaan Link
+          </button>
+          <span class="text-xs" style="color: var(--text-secondary);">
+            Opsional. Pengecekan awal gratis dan tidak memotong kuota.
+          </span>
+        </div>
+
+        <div id="validate-loading" class="htmx-indicator mb-3 rounded-xl p-3 text-sm font-semibold" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-hover);" role="status">
+          Sedang memeriksa ketersediaan link dan komentar...
+        </div>
+
+        <div id="validation-result" class="mb-5" aria-live="polite"></div>
+
+        <button type="submit" class="btn-primary w-full cta-single-line">
+          Extract Comment &amp; Analysis
+        </button>
+      </form>
+    </section>
+
+    <aside class="card min-w-0" aria-labelledby="preview-heading">
+      <h2 id="preview-heading" class="mt-0 mb-2 text-xl font-extrabold" style="color: var(--text-primary);">
+        Yang Akan Anda Dapatkan
+      </h2>
+      <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+        Setiap proses analisis menghasilkan paket keluaran terstruktur yang dapat langsung diunduh dari halaman hasil atau Riwayat.
+      </p>
+
+      <ul class="preview-list">
+        <li class="preview-item">
+          <span class="preview-step" aria-hidden="true">1</span>
+          <div>
+            <p class="m-0 text-sm font-bold" style="color: var(--text-primary);">3 File CSV Terpisah</p>
+            <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">
+              Berkas data mentah (raw.csv), data bersih bebas duplikat dan spam (clean.csv), serta data berlabel sentimen lengkap dengan tingkat keyakinan model (labeled.csv).
+            </p>
+          </div>
+        </li>
+        <li class="preview-item">
+          <span class="preview-step" aria-hidden="true">2</span>
+          <div>
+            <p class="m-0 text-sm font-bold" style="color: var(--text-primary);">Visualisasi PNG Resolusi Tinggi</p>
+            <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">
+              Grafik batang distribusi sentimen dan Word Cloud kata kunci dominan dalam format PNG 300 DPI siap tempel ke laporan.
+            </p>
+          </div>
+        </li>
+        <li class="preview-item">
+          <span class="preview-step" aria-hidden="true">3</span>
+          <div>
+            <p class="m-0 text-sm font-bold" style="color: var(--text-primary);">Ringkasan Bab 4 Otomatis</p>
+            <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">
+              Paragraf naratif berbahasa Indonesia baku berisi statistik pembersihan, persentase Positif/Netral/Negatif, serta metrik model yang mudah dijelaskan.
+            </p>
+          </div>
+        </li>
+        <li class="preview-item">
+          <span class="preview-step" aria-hidden="true">4</span>
+          <div>
+            <p class="m-0 text-sm font-bold" style="color: var(--text-primary);">Jaminan Link Invalid Tidak Potong Kuota</p>
+            <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">
+              Link salah, video privat, atau komentar dinonaktifkan ditolak sebelum kuota dipotong. Jika terjadi kendala sistem saat pemrosesan, kuota dikembalikan otomatis.
+            </p>
+          </div>
+        </li>
+      </ul>
+    </aside>
+  </div>
+{% endblock %}

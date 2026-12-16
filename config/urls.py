@@ -18,5 +18,6 @@ urlpatterns = [
     re_path(r"^accounts/password(?:/|$)", disabled_password_route),
     path("accounts/", include("allauth.urls")),
     path("", include("billing.urls")),
+    path("", include("dashboard.urls")),
     path("health/", healthcheck, name="healthcheck"),
 ]
