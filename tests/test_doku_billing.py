@@ -1,0 +1,494 @@
+import base64
+import hashlib
+import hmac
+import json
+from datetime import datetime, timedelta, timezone as dt_timezone
+
+import pytest
+import responses
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import connection
+from django.db.models.query import QuerySet
+from django.test import override_settings
+from django.utils import timezone
+
+
+def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST-001", request_id: str = "req-123", timestamp: str = "2026-12-16T10:00:00Z", target: str = "/billing/webhooks/doku/") -> tuple[bytes, dict[str, str]]:
+    from billing.doku import generate_doku_signature
+
+    raw_body = json.dumps(body_dict, separators=(",", ":")).encode("utf-8")
+    _, signature = generate_doku_signature(
+        client_id=client_id,
+        request_id=request_id,
+        request_timestamp=timestamp,
+        request_target=target,
+        raw_body=raw_body,
+        secret_key=secret_key,
+    )
+    headers = {
+        "HTTP_CLIENT_ID": client_id,
+        "HTTP_REQUEST_ID": request_id,
+        "HTTP_REQUEST_TIMESTAMP": timestamp,
+        "HTTP_SIGNATURE": signature,
+    }
+    return raw_body, headers
+
+
+def test_doku_settings_defaults():
+    assert hasattr(settings, "DOKU_CLIENT_ID")
+    assert hasattr(settings, "DOKU_SECRET_KEY")
+    assert settings.DOKU_BASE_URL == "https://api-sandbox.doku.com"
+
+
+def test_generate_doku_signature_matches_spec():
+    from billing.doku import generate_doku_signature, verify_doku_signature
+
+    client_id = "MCH-123456"
+    request_id = "req-abc-001"
+    request_timestamp = "2026-12-16T12:00:00Z"
+    request_target = "/checkout/v1/payment"
+    raw_body = b'{"order":{"amount":5000,"invoice_number":"INV-1"}}'
+    secret_key = "super-secret-doku-key"
+
+    expected_digest = base64.b64encode(hashlib.sha256(raw_body).digest()).decode("ascii")
+    expected_component = (
+        f"Client-Id:{client_id}\n"
+        f"Request-Id:{request_id}\n"
+        f"Request-Timestamp:{request_timestamp}\n"
+        f"Request-Target:{request_target}\n"
+        f"Digest:{expected_digest}"
+    )
+    expected_sig = "HMACSHA256=" + base64.b64encode(
+        hmac.new(secret_key.encode("utf-8"), expected_component.encode("utf-8"), hashlib.sha256).digest()
+    ).decode("ascii")
+
+    digest, signature = generate_doku_signature(
+        client_id=client_id,
+        request_id=request_id,
+        request_timestamp=request_timestamp,
+        request_target=request_target,
+        raw_body=raw_body,
+        secret_key=secret_key,
+    )
+
+    assert digest == expected_digest
+    assert signature == expected_sig
+
+    headers = {
+        "Client-Id": client_id,
+        "Request-Id": request_id,
+        "Request-Timestamp": request_timestamp,
+        "Signature": signature,
+    }
+    assert verify_doku_signature(headers, raw_body, request_target, secret_key) is True
+    assert verify_doku_signature({"client-id": client_id, "request-id": request_id, "request-timestamp": request_timestamp, "signature": signature}, raw_body, request_target, secret_key) is True
+    assert verify_doku_signature(headers, raw_body + b" ", request_target, secret_key) is False
+    assert verify_doku_signature(headers, raw_body, request_target, "wrong-secret") is False
+    assert verify_doku_signature({}, raw_body, request_target, secret_key) is False
+    assert verify_doku_signature(headers, raw_body, request_target, "") is False
+
+
+@pytest.mark.django_db
+@override_settings(
+    DOKU_CLIENT_ID="MCH-TEST-CLIENT",
+    DOKU_SECRET_KEY="SK-TEST-SECRET",
+    DOKU_BASE_URL="https://api-sandbox.doku.com",
+)
+@responses.activate
+def test_checkout_create_calls_doku_qris_only_and_redirects(client):
+    from billing.doku import verify_doku_signature
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(
+        username="buyer1",
+        email="buyer1@example.com",
+        first_name="Budi",
+        last_name="Santoso",
+    )
+    client.force_login(user)
+
+    checkout_url = "https://sandbox.doku.com/checkout/qris/INV-TEST-URL"
+    responses.add(
+        responses.POST,
+        "https://api-sandbox.doku.com/checkout/v1/payment",
+        json={"response": {"payment": {"url": checkout_url}}},
+        status=200,
+    )
+
+    resp = client.post("/billing/checkout/CREDIT_1/")
+    assert resp.status_code == 302
+    assert resp["Location"] == checkout_url
+
+    order = PaymentOrder.objects.get(user=user)
+    assert order.package_code == "CREDIT_1"
+    assert order.amount_idr == 5000
+    assert order.status == PaymentOrder.Status.PENDING
+    assert order.payment_url == checkout_url
+
+    assert len(responses.calls) == 1
+    sent_req = responses.calls[0].request
+    sent_payload = json.loads(sent_req.body.decode("utf-8"))
+    assert sent_payload["order"]["amount"] == 5000
+    assert sent_payload["order"]["invoice_number"] == order.invoice_number
+    assert sent_payload["payment"]["payment_due_date"] == 60
+    assert sent_payload["payment"]["payment_method_types"] == ["QRIS"]
+    assert verify_doku_signature(
+        sent_req.headers,
+        sent_req.body,
+        "/checkout/v1/payment",
+        "SK-TEST-SECRET",
+    ) is True
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_checkout_create_requires_login_and_valid_package(client):
+    anon_resp = client.post("/billing/checkout/CREDIT_1/")
+    assert anon_resp.status_code == 302
+    assert "/accounts/login/" in anon_resp["Location"]
+
+    user = get_user_model().objects.create_user(username="buyer2", email="buyer2@example.com")
+    client.force_login(user)
+    bad_resp = client.post("/billing/checkout/INVALID_PLAN/")
+    assert bad_resp.status_code == 404
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_rejects_invalid_signature(client):
+    from billing.models import CreditLedger, PaymentOrder
+
+    user = get_user_model().objects.create_user(username="wh_bad_sig", email="badsig@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-SIG-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 5000},
+        "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+    }
+    raw_body, headers = _sign_webhook(payload, secret_key="WRONG-SECRET")
+
+    resp = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp.status_code == 403
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PENDING
+    assert user.credit_balance == 0
+    assert CreditLedger.objects.filter(user=user).count() == 0
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_rejects_amount_mismatch(client):
+    from billing.models import CreditLedger, PaymentOrder
+
+    user = get_user_model().objects.create_user(username="wh_bad_amt", email="badamt@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-AMT-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 1000},
+        "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+    }
+    raw_body, headers = _sign_webhook(payload, secret_key="SK-TEST")
+
+    resp = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp.status_code == 400
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PENDING
+    assert user.credit_balance == 0
+    assert CreditLedger.objects.filter(user=user).count() == 0
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_settles_credit_1_and_is_idempotent(client, monkeypatch):
+    from billing.models import CreditLedger, PaymentOrder
+
+    user_model = get_user_model()
+    user = user_model.objects.create_user(username="wh_credit", email="credit@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-CREDIT-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    observed_order_locks = []
+    orig_select_for_update = QuerySet.select_for_update
+
+    def spy_select_for_update(self, *args, **kwargs):
+        if self.model is PaymentOrder:
+            observed_order_locks.append(connection.in_atomic_block)
+        return orig_select_for_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", spy_select_for_update)
+
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 5000},
+        "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+    }
+    raw_body, headers = _sign_webhook(payload, secret_key="SK-TEST")
+
+    resp1 = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp1.status_code == 200
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PAID
+    assert order.paid_at is not None
+    assert order.raw_webhook_payload == payload
+    assert user.credit_balance == 1
+
+    ledger_qs = CreditLedger.objects.filter(user=user, order=order, reason=CreditLedger.Reason.PURCHASE)
+    assert ledger_qs.count() == 1
+    assert ledger_qs.first().delta == 1
+
+    # Replay exact same webhook: must return 200 and NOT double-credit
+    resp2 = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp2.status_code == 200
+
+    user.refresh_from_db()
+    assert user.credit_balance == 1
+    assert ledger_qs.count() == 1
+    assert observed_order_locks == [True, True]
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_extends_weekly_and_monthly_subscription_stacking(client, monkeypatch):
+    from billing.models import PaymentOrder
+
+    fixed_now = datetime(2026, 12, 16, 10, 0, 0, tzinfo=dt_timezone.utc)
+    monkeypatch.setattr(timezone, "now", lambda: fixed_now)
+
+    user = get_user_model().objects.create_user(username="wh_sub", email="sub@example.com")
+    weekly_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-WEEKLY-01",
+        package_code="WEEKLY",
+        amount_idr=20000,
+    )
+    raw_w, headers_w = _sign_webhook(
+        {
+            "order": {"invoice_number": weekly_order.invoice_number, "amount": 20000},
+            "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+        },
+        secret_key="SK-TEST",
+        request_id="req-weekly",
+    )
+    resp_w = client.post("/billing/webhooks/doku/", data=raw_w, content_type="application/json", **headers_w)
+    assert resp_w.status_code == 200
+
+    user.refresh_from_db()
+    assert user.subscription_plan == "WEEKLY"
+    assert user.subscription_expires_at == fixed_now + timedelta(days=7)
+
+    # Buy MONTHLY 2 days later while WEEKLY still has 5 days left -> stacks +30d onto future expiry
+    later_now = fixed_now + timedelta(days=2)
+    monkeypatch.setattr(timezone, "now", lambda: later_now)
+
+    monthly_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-MONTHLY-01",
+        package_code="MONTHLY",
+        amount_idr=60000,
+    )
+    raw_m, headers_m = _sign_webhook(
+        {
+            "order": {"invoice_number": monthly_order.invoice_number, "amount": 60000},
+            "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+        },
+        secret_key="SK-TEST",
+        request_id="req-monthly",
+    )
+    resp_m = client.post("/billing/webhooks/doku/", data=raw_m, content_type="application/json", **headers_m)
+    assert resp_m.status_code == 200
+
+    user.refresh_from_db()
+    assert user.subscription_plan == "MONTHLY"
+    assert user.subscription_expires_at == fixed_now + timedelta(days=37)
+
+    # If subscription already expired in the past, new WEEKLY starts from now + 7d (not past expiry)
+    expired_now = fixed_now + timedelta(days=50)
+    monkeypatch.setattr(timezone, "now", lambda: expired_now)
+
+    renew_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-RENEW-01",
+        package_code="WEEKLY",
+        amount_idr=20000,
+    )
+    raw_r, headers_r = _sign_webhook(
+        {
+            "order": {"invoice_number": renew_order.invoice_number, "amount": 20000},
+            "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+        },
+        secret_key="SK-TEST",
+        request_id="req-renew",
+    )
+    resp_r = client.post("/billing/webhooks/doku/", data=raw_r, content_type="application/json", **headers_r)
+    assert resp_r.status_code == 200
+
+    user.refresh_from_db()
+    assert user.subscription_plan == "WEEKLY"
+    assert user.subscription_expires_at == expired_now + timedelta(days=7)
+
+
+@pytest.mark.django_db
+def test_langganan_page_shows_qris_only_without_doku_mention(client):
+    from billing.models import PaymentOrder
+
+    anon_resp = client.get("/langganan/")
+    assert anon_resp.status_code == 302
+    assert "/accounts/login/" in anon_resp["Location"]
+
+    user = get_user_model().objects.create_user(username="pricing_user", email="pricing@example.com")
+    PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-HIST-001",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+        status=PaymentOrder.Status.PENDING,
+        payment_url="https://api-sandbox.doku.com/checkout/v1/payment/c/sample",
+    )
+    client.force_login(user)
+
+    resp = client.get("/langganan/")
+    assert resp.status_code == 200
+
+    html = resp.content.decode("utf-8")
+    assert "Langganan" in html
+    assert "QRIS" in html
+    assert "5.000" in html
+    assert "20.000" in html
+    assert "60.000" in html
+    assert "AKP-HIST-001" in html
+    assert "doku" not in html.lower()
+    assert "harga" not in html.lower()
+
+
+@pytest.mark.django_db
+@override_settings(
+    DOKU_CLIENT_ID="MCH-TEST-CLIENT",
+    DOKU_SECRET_KEY="SK-TEST-SECRET",
+    DOKU_BASE_URL="https://api-sandbox.doku.com",
+)
+@responses.activate
+def test_checkout_create_marks_order_failed_on_upstream_error(client):
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="buyer_err", email="err@example.com")
+    client.force_login(user)
+
+    responses.add(
+        responses.POST,
+        "https://api-sandbox.doku.com/checkout/v1/payment",
+        json={"error": "gateway error"},
+        status=502,
+    )
+
+    resp = client.post("/billing/checkout/WEEKLY/", follow=True)
+    assert resp.status_code == 200
+    order = PaymentOrder.objects.get(user=user)
+    assert order.status == PaymentOrder.Status.FAILED
+    assert "doku" not in resp.content.decode("utf-8").lower()
+
+
+@pytest.mark.django_db
+def test_simulate_doku_webhook_command_debug_guard_and_settlement():
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="sim_user", email="sim@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-SIM-001",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    with override_settings(DEBUG=False):
+        with pytest.raises(CommandError, match="DEBUG"):
+            call_command("simulate_doku_webhook", order.invoice_number)
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PENDING
+    assert user.credit_balance == 0
+
+    with override_settings(DEBUG=True):
+        call_command("simulate_doku_webhook", order.invoice_number)
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PAID
+    assert user.credit_balance == 1
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_marks_expired_or_failed_without_crediting(client):
+    from billing.models import CreditLedger, PaymentOrder
+
+    user = get_user_model().objects.create_user(username="wh_exp", email="exp@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-EXP-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 5000},
+        "transaction": {"status": "EXPIRED", "payment_channel": "QRIS"},
+    }
+    raw_body, headers = _sign_webhook(payload, secret_key="SK-TEST")
+
+    resp = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp.status_code == 200
+
+    order.refresh_from_db()
+    user.refresh_from_db()
+    assert order.status == PaymentOrder.Status.EXPIRED
+    assert order.paid_at is None
+    assert user.credit_balance == 0
+    assert CreditLedger.objects.filter(user=user).count() == 0

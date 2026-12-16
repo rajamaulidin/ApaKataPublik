@@ -174,6 +174,10 @@ STORAGES = {
 PRIVATE_STORAGE_ROOT = Path(os.environ.get("PRIVATE_STORAGE_ROOT", BASE_DIR / "private_storage"))
 SENTIMENT_MODEL_DIR = Path(os.environ.get("SENTIMENT_MODEL_DIR", BASE_DIR / "model_cache"))
 
+DOKU_CLIENT_ID = os.environ.get("DOKU_CLIENT_ID", "")
+DOKU_SECRET_KEY = os.environ.get("DOKU_SECRET_KEY", "")
+DOKU_BASE_URL = (os.environ.get("DOKU_BASE_URL") or "https://api-sandbox.doku.com").rstrip("/")
+
 CELERY_BROKER_URL = REDIS_URL or "memory://"
 CELERY_RESULT_BACKEND = REDIS_URL or "cache+memory://"
 CELERY_TIMEZONE = TIME_ZONE

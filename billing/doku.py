@@ -1,0 +1,216 @@
+import base64
+import hashlib
+import hmac
+import json
+import uuid
+from collections.abc import Mapping
+from datetime import timedelta, timezone as dt_timezone
+from decimal import Decimal
+
+import requests
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils import timezone
+
+from billing.constants import PACKAGES
+from billing.models import CreditLedger, PaymentOrder
+
+DOKU_CHECKOUT_PATH = "/checkout/v1/payment"
+
+
+class DokuError(Exception):
+    """Raised when DOKU Checkout session creation fails or returns an invalid payload."""
+
+
+def generate_doku_signature(
+    client_id: str,
+    request_id: str,
+    request_timestamp: str,
+    request_target: str,
+    raw_body: bytes | str,
+    secret_key: str,
+) -> tuple[str, str]:
+    """Compute DOKU Checkout v1 SHA-256 Digest and HMAC-SHA256 Signature header value."""
+    body_bytes = raw_body.encode("utf-8") if isinstance(raw_body, str) else raw_body
+    digest = base64.b64encode(hashlib.sha256(body_bytes).digest()).decode("ascii")
+    component = "\n".join(
+        [
+            f"Client-Id:{client_id}",
+            f"Request-Id:{request_id}",
+            f"Request-Timestamp:{request_timestamp}",
+            f"Request-Target:{request_target}",
+            f"Digest:{digest}",
+        ]
+    )
+    mac = hmac.new(secret_key.encode("utf-8"), component.encode("utf-8"), hashlib.sha256).digest()
+    signature = "HMACSHA256=" + base64.b64encode(mac).decode("ascii")
+    return digest, signature
+
+
+def verify_doku_signature(
+    headers: Mapping[str, str],
+    raw_body: bytes | str,
+    request_target: str,
+    secret_key: str,
+) -> bool:
+    """Verify incoming DOKU HMAC-SHA256 signature using constant-time comparison."""
+    if not secret_key:
+        return False
+
+    lowered = {str(k).lower(): v for k, v in headers.items()}
+    client_id = lowered.get("client-id", "")
+    request_id = lowered.get("request-id", "")
+    request_timestamp = lowered.get("request-timestamp", "")
+    provided_signature = lowered.get("signature", "")
+
+    if not all((client_id, request_id, request_timestamp, provided_signature)):
+        return False
+
+    _, expected_signature = generate_doku_signature(
+        client_id=str(client_id),
+        request_id=str(request_id),
+        request_timestamp=str(request_timestamp),
+        request_target=request_target,
+        raw_body=raw_body,
+        secret_key=secret_key,
+    )
+    return hmac.compare_digest(expected_signature, str(provided_signature))
+
+
+def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
+    """Create a QRIS-only DOKU Checkout v1 session, persist payment_url, and return it."""
+    package = PACKAGES.get(order.package_code, {})
+    customer_name = (order.user.get_full_name() or order.user.username or "Pengguna ApaKataPublik")[:50]
+    customer_email = order.user.email or f"user-{order.user_id}@apakata.local"
+
+    payload = {
+        "order": {
+            "amount": int(order.amount_idr),
+            "invoice_number": order.invoice_number,
+            "currency": "IDR",
+            "callback_url": return_url,
+            "line_items": [
+                {
+                    "name": package.get("name", order.package_code),
+                    "price": int(order.amount_idr),
+                    "quantity": 1,
+                }
+            ],
+        },
+        "payment": {
+            "payment_due_date": 60,
+            "payment_method_types": ["QRIS"],
+        },
+        "customer": {
+            "id": str(order.user_id),
+            "name": customer_name,
+            "email": customer_email,
+        },
+    }
+
+    raw_body_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    request_id = str(uuid.uuid4())
+    request_timestamp = timezone.now().astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    client_id = settings.DOKU_CLIENT_ID
+    secret_key = settings.DOKU_SECRET_KEY
+
+    _, signature = generate_doku_signature(
+        client_id=client_id,
+        request_id=request_id,
+        request_timestamp=request_timestamp,
+        request_target=DOKU_CHECKOUT_PATH,
+        raw_body=raw_body_bytes,
+        secret_key=secret_key,
+    )
+
+    headers = {
+        "Client-Id": client_id,
+        "Request-Id": request_id,
+        "Request-Timestamp": request_timestamp,
+        "Signature": signature,
+        "Content-Type": "application/json",
+    }
+
+    endpoint = f"{settings.DOKU_BASE_URL.rstrip('/')}{DOKU_CHECKOUT_PATH}"
+    response = requests.post(endpoint, data=raw_body_bytes, headers=headers, timeout=15)
+    response.raise_for_status()
+
+    data = response.json()
+    payment_url = (
+        data.get("response", {}).get("payment", {}).get("url")
+        or data.get("payment", {}).get("url")
+    )
+    if not payment_url:
+        raise DokuError("DOKU Checkout response did not include payment.url")
+
+    order.payment_url = payment_url
+    order.save(update_fields=["payment_url"])
+    return payment_url
+
+
+def settle_webhook_notification(
+    invoice_number: str,
+    amount: Decimal,
+    tx_status: str,
+    payload: dict,
+) -> tuple[int, dict]:
+    """Atomically lock the order and idempotently settle credits or subscription expiry."""
+    normalized_status = tx_status.strip().upper()
+
+    with transaction.atomic():
+        try:
+            order = PaymentOrder.objects.select_for_update().get(
+                invoice_number=invoice_number
+            )
+        except PaymentOrder.DoesNotExist:
+            return 404, {"error": "Order not found"}
+
+        if amount != Decimal(order.amount_idr):
+            return 400, {"error": "Amount mismatch"}
+
+        if order.status == PaymentOrder.Status.PAID:
+            return 200, {"status": "already_paid"}
+
+        if normalized_status in (PaymentOrder.Status.FAILED, PaymentOrder.Status.EXPIRED):
+            order.status = normalized_status
+            order.raw_webhook_payload = payload
+            order.save(update_fields=["status", "raw_webhook_payload"])
+            return 200, {"status": normalized_status.lower()}
+
+        if normalized_status != "SUCCESS":
+            return 200, {"status": "ignored"}
+
+        package = PACKAGES.get(order.package_code)
+        if package is None:
+            return 400, {"error": "Unsupported package code"}
+
+        user_model = get_user_model()
+        user = user_model.objects.select_for_update().get(pk=order.user_id)
+        now = timezone.now()
+
+        if package["credits"] > 0:
+            credits = int(package["credits"])
+            user.credit_balance += credits
+            user.save(update_fields=["credit_balance"])
+            CreditLedger.objects.create(
+                user=user,
+                delta=credits,
+                reason=CreditLedger.Reason.PURCHASE,
+                order=order,
+            )
+        elif package["duration_days"] > 0:
+            duration_days = int(package["duration_days"])
+            current_expiry = user.subscription_expires_at
+            base_time = max(now, current_expiry) if current_expiry is not None else now
+            user.subscription_plan = order.package_code
+            user.subscription_expires_at = base_time + timedelta(days=duration_days)
+            user.save(update_fields=["subscription_plan", "subscription_expires_at"])
+        else:
+            return 400, {"error": "Invalid package configuration"}
+
+        order.status = PaymentOrder.Status.PAID
+        order.paid_at = now
+        order.raw_webhook_payload = payload
+        order.save(update_fields=["status", "paid_at", "raw_webhook_payload"])
+        return 200, {"status": "paid"}
