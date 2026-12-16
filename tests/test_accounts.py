@@ -97,6 +97,14 @@ def test_google_social_adapter_allows_signup_and_sets_google_id(client):
     other_login = SocialLogin(user=user_model(email="x@example.com"), account=other_account)
     assert adapter.is_open_for_signup(request, other_login) is False
 
+    blank_account = SocialAccount(provider="", uid="blank-123")
+    blank_login = SocialLogin(user=user_model(email="blank@example.com"), account=blank_account)
+    assert adapter.is_open_for_signup(request, blank_login) is False
+
+    saved_blank = adapter.save_user(request, blank_login)
+    saved_blank.refresh_from_db()
+    assert saved_blank.google_id is None
+
 
 @pytest.mark.django_db
 def test_standard_email_signup_post_does_not_create_user(client):
@@ -147,6 +155,44 @@ def test_password_login_blocked_on_allauth_but_allowed_on_admin(client):
     )
     assert admin_resp.status_code == 302
     assert "_auth_user_id" in client.session
+
+
+@pytest.mark.django_db
+def test_password_management_routes_are_disabled(client):
+    user_model = get_user_model()
+    user = user_model.objects.create_user(username="mhs_pw", email="mhs_pw@example.com")
+
+    for path in (
+        "/accounts/password/reset/",
+        "/accounts/password/set/",
+        "/accounts/password/change/",
+    ):
+        assert client.get(path).status_code in (403, 404)
+        assert client.post(path, {"email": "mhs_pw@example.com"}).status_code in (403, 404)
+
+    client.force_login(user)
+    for path in (
+        "/accounts/password/reset/",
+        "/accounts/password/set/",
+        "/accounts/password/change/",
+    ):
+        assert client.get(path).status_code in (403, 404)
+        assert client.post(path, {"password1": "NewPass!123", "password2": "NewPass!123"}).status_code in (403, 404)
+
+
+@pytest.mark.django_db
+def test_send_password_reset_mail_is_noop(monkeypatch):
+    from accounts.adapters import GoogleOnlyAccountAdapter
+
+    user_model = get_user_model()
+    user = user_model.objects.create_user(username="mhs_mail", email="mhs_mail@example.com")
+    adapter = GoogleOnlyAccountAdapter()
+
+    def _forbid_send_mail(*args, **kwargs):
+        raise AssertionError("send_mail must not be called")
+
+    monkeypatch.setattr(adapter, "send_mail", _forbid_send_mail)
+    assert adapter.send_password_reset_mail(user, user.email, {}) is None
 
 
 @pytest.mark.django_db
