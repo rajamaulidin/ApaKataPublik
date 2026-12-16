@@ -1,4 +1,5 @@
 import logging
+import re
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -23,12 +24,17 @@ ASSET_PATH_FIELDS = (
     "chart_dist_png_path",
     "wordcloud_png_path",
 )
+_SENSITIVE_QUERY_PARAM_RE = re.compile(r"(?i)\b(api_key|access_token|key|token|secret)=([^\s&\"'>)]+)")
 
 
 def _format_error_message(exc: Exception, max_length: int = 1000) -> str:
     detail = " ".join(str(exc).split())
     if not detail:
         return exc.__class__.__name__
+    detail = _SENSITIVE_QUERY_PARAM_RE.sub(r"\1=[REDACTED]", detail)
+    api_key = getattr(settings, "YOUTUBE_API_KEY", "")
+    if api_key:
+        detail = detail.replace(api_key, "[REDACTED]")
     message = f"{exc.__class__.__name__}: {detail}" if exc.__class__.__name__ not in detail else detail
     return message[:max_length]
 
@@ -46,9 +52,21 @@ def run_analysis_job(job_id: str) -> str:
     """Execute crawl -> preprocess -> label -> asset generation for an AnalysisJob with auto-refund on failure."""
     job = AnalysisJob.objects.get(pk=job_id)
 
-    try:
-        _update_stage(job, AnalysisJob.Status.CRAWLING, 10)
+    updated = AnalysisJob.objects.filter(
+        id=job.id,
+        status=AnalysisJob.Status.QUEUED,
+    ).update(
+        status=AnalysisJob.Status.CRAWLING,
+        progress_percent=10,
+    )
+    if updated == 0:
+        job.refresh_from_db(fields=["status"])
+        return job.status
 
+    job.status = AnalysisJob.Status.CRAWLING
+    job.progress_percent = 10
+
+    try:
         def _on_crawl_progress(fetched_count: int) -> None:
             ratio = min(fetched_count / max(job.max_comments, 1), 1.0)
             pct = min(40, max(10, 10 + int(round(ratio * 30))))
@@ -114,9 +132,10 @@ def run_analysis_job(job_id: str) -> str:
         )
         return job.status
     except Exception as exc:
-        logger.exception("Analysis job %s failed", job.id)
+        clean_error = _format_error_message(exc)
+        logger.error("Analysis job %s failed: %s", job.id, clean_error)
         job.status = AnalysisJob.Status.FAILED
-        job.error_message = _format_error_message(exc)
+        job.error_message = clean_error
         job.save(update_fields=["status", "error_message"])
         try:
             refunded = refund_quota_for_job(

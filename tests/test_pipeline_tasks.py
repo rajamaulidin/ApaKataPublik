@@ -71,6 +71,7 @@ def test_run_analysis_job_happy_path(tmp_path, monkeypatch):
     ]
 
     def fake_crawl_comments(*, platform, source_id, sort_order, max_comments, progress_cb=None):
+        assert AnalysisJob.objects.get(pk=job.pk).status == AnalysisJob.Status.CRAWLING
         assert platform == "YOUTUBE"
         assert source_id == "dQw4w9WgXcQ"
         assert sort_order == "NEWEST"
@@ -111,7 +112,6 @@ def test_run_analysis_job_happy_path(tmp_path, monkeypatch):
 
     assert result == AnalysisJob.Status.COMPLETED
     assert observed_statuses == [
-        AnalysisJob.Status.CRAWLING,
         AnalysisJob.Status.PREPROCESSING,
         AnalysisJob.Status.LABELING,
         AnalysisJob.Status.GENERATING_ASSETS,
@@ -195,8 +195,12 @@ def test_run_analysis_job_zero_clean_comments_completes_without_refund(tmp_path,
             observed_statuses.append(self.status)
         return orig_save(self, *args, **kwargs)
 
+    def fake_zero_crawl(**kwargs):
+        assert AnalysisJob.objects.get(pk=job.pk).status == AnalysisJob.Status.CRAWLING
+        return noise_records
+
     monkeypatch.setattr(AnalysisJob, "save", spy_save)
-    monkeypatch.setattr(tasks, "crawl_comments", lambda **kwargs: noise_records)
+    monkeypatch.setattr(tasks, "crawl_comments", fake_zero_crawl)
     monkeypatch.setattr(tasks, "analyze_sentiment", fail_if_called)
 
     with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
@@ -205,7 +209,6 @@ def test_run_analysis_job_zero_clean_comments_completes_without_refund(tmp_path,
     assert result == AnalysisJob.Status.COMPLETED
     assert AnalysisJob.Status.LABELING not in observed_statuses
     assert observed_statuses == [
-        AnalysisJob.Status.CRAWLING,
         AnalysisJob.Status.PREPROCESSING,
         AnalysisJob.Status.GENERATING_ASSETS,
         AnalysisJob.Status.COMPLETED,
@@ -474,3 +477,137 @@ def test_celery_beat_schedule_config():
     schedule = entries[0]["schedule"]
     assert schedule.hour == {3}
     assert schedule.minute == {0}
+
+
+@pytest.mark.django_db
+def test_run_analysis_job_redacts_sensitive_credentials_in_error_message(tmp_path, monkeypatch):
+    from analyzer import tasks
+    from analyzer.models import AnalysisJob
+
+    user = get_user_model().objects.create_user(
+        username="redact_user",
+        email="redact@example.com",
+        free_trial_used=False,
+    )
+    job = AnalysisJob.objects.create(
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Video Error Redact",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+    )
+
+    secret_literal = "AIzaLiteralSecret987654"
+    leaked_exc = RuntimeError(
+        "HttpError 403 when requesting "
+        "https://www.googleapis.com/youtube/v3/commentThreads"
+        "?part=snippet&key=AIzaQueryKey111&api_key=ApiKey222&token=Tok333"
+        "&secret=Sec444&access_token=Acc555&primary_key=keep_me "
+        f'returned "API key {secret_literal} not valid"'
+    )
+    monkeypatch.setattr(
+        tasks,
+        "crawl_comments",
+        lambda **kwargs: (_ for _ in ()).throw(leaked_exc),
+    )
+
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path, YOUTUBE_API_KEY=secret_literal):
+        result = tasks.run_analysis_job(str(job.id))
+
+    assert result == AnalysisJob.Status.FAILED
+    job.refresh_from_db()
+    for secret_val in (
+        "AIzaQueryKey111",
+        "ApiKey222",
+        "Tok333",
+        "Sec444",
+        "Acc555",
+        secret_literal,
+    ):
+        assert secret_val not in job.error_message
+
+    assert "key=[REDACTED]" in job.error_message
+    assert "api_key=[REDACTED]" in job.error_message
+    assert "token=[REDACTED]" in job.error_message
+    assert "secret=[REDACTED]" in job.error_message
+    assert "access_token=[REDACTED]" in job.error_message
+    assert "primary_key=keep_me" in job.error_message
+
+    with override_settings(YOUTUBE_API_KEY=""):
+        formatted = tasks._format_error_message(RuntimeError("Clean network timeout"))
+    assert formatted == "RuntimeError: Clean network timeout"
+
+
+@pytest.mark.django_db
+def test_run_analysis_job_ignores_non_queued_terminal_jobs(tmp_path, monkeypatch):
+    from analyzer import tasks
+    from analyzer.models import AnalysisJob
+
+    user = get_user_model().objects.create_user(
+        username="terminal_guard_user",
+        email="terminal_guard@example.com",
+        credit_balance=1,
+    )
+    now = timezone.now()
+    fixed_completed_at = now - timedelta(hours=2)
+    fixed_expired_at = fixed_completed_at + timedelta(days=30)
+    fixed_refunded_at = now - timedelta(hours=1)
+
+    completed_job = AnalysisJob.objects.create(
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Already Completed",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+        bab4_summary="Existing summary",
+        raw_csv_path="existing/raw.csv",
+        completed_at=fixed_completed_at,
+        assets_expired_at=fixed_expired_at,
+    )
+    failed_job = AnalysisJob.objects.create(
+        user=user,
+        platform=AnalysisJob.Platform.PLAYSTORE,
+        source_url="https://play.google.com/store/apps/details?id=com.example.failed",
+        source_id="com.example.failed",
+        source_title="Already Failed",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+        status=AnalysisJob.Status.FAILED,
+        progress_percent=10,
+        error_message="Prior failure",
+        refunded_at=fixed_refunded_at,
+    )
+
+    def fail_if_called(*args, **kwargs):
+        raise AssertionError("Pipeline/refund must not run for non-QUEUED jobs")
+
+    monkeypatch.setattr(tasks, "crawl_comments", fail_if_called)
+    monkeypatch.setattr(tasks, "analyze_sentiment", fail_if_called)
+    monkeypatch.setattr(tasks, "refund_quota_for_job", fail_if_called)
+
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        assert tasks.run_analysis_job(str(completed_job.id)) == AnalysisJob.Status.COMPLETED
+        assert tasks.run_analysis_job(str(failed_job.id)) == AnalysisJob.Status.FAILED
+
+    completed_job.refresh_from_db()
+    assert completed_job.status == AnalysisJob.Status.COMPLETED
+    assert completed_job.progress_percent == 100
+    assert completed_job.bab4_summary == "Existing summary"
+    assert completed_job.raw_csv_path == "existing/raw.csv"
+    assert completed_job.completed_at == fixed_completed_at
+    assert completed_job.assets_expired_at == fixed_expired_at
+    assert completed_job.refunded_at is None
+
+    failed_job.refresh_from_db()
+    assert failed_job.status == AnalysisJob.Status.FAILED
+    assert failed_job.progress_percent == 10
+    assert failed_job.error_message == "Prior failure"
+    assert failed_job.refunded_at == fixed_refunded_at
+    assert failed_job.completed_at is None
+
