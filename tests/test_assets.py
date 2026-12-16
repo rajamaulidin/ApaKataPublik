@@ -1,0 +1,411 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from analyzer.nlp import (
+    CLEAN_COLUMNS,
+    LABELED_COLUMNS,
+    MODEL_BENCHMARK_METADATA,
+    RAW_COLUMNS,
+    PreprocessingOutput,
+)
+
+
+def _make_happy_inputs():
+    raw_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "c1",
+                "author": "Budi",
+                "text": "Pelayanan aplikasi bagus banget, sangat membantu!",
+                "like_count": 12,
+                "published_at": "2026-03-01T10:00:00Z",
+                "rating": 5,
+            },
+            {
+                "comment_id": "c2",
+                "author": "Siti",
+                "text": "Fitur biasa saja tapi cukup stabil.",
+                "like_count": 2,
+                "published_at": "2026-03-01T11:00:00Z",
+                "rating": 3,
+            },
+            {
+                "comment_id": "c3",
+                "author": "Andi",
+                "text": "Aplikasi sering error dan lambat sekali.",
+                "like_count": 5,
+                "published_at": "2026-03-01T12:00:00Z",
+                "rating": 1,
+            },
+            {
+                "comment_id": "c4",
+                "author": "Duplikat",
+                "text": "Pelayanan aplikasi bagus banget, sangat membantu!",
+                "like_count": 0,
+                "published_at": "2026-03-01T13:00:00Z",
+                "rating": 5,
+            },
+            {
+                "comment_id": "c5",
+                "author": "Spam",
+                "text": "https://spam.example.com",
+                "like_count": 0,
+                "published_at": "2026-03-01T14:00:00Z",
+                "rating": None,
+            },
+        ],
+        columns=RAW_COLUMNS,
+    )
+    clean_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "c1",
+                "text_raw": "Pelayanan aplikasi bagus banget, sangat membantu!",
+                "text_normalized": "pelayanan aplikasi bagus banget, sangat membantu!",
+                "tokens_clean": "layan aplikasi bagus bantu",
+            },
+            {
+                "comment_id": "c2",
+                "text_raw": "Fitur biasa saja tapi cukup stabil.",
+                "text_normalized": "fitur biasa saja tapi cukup stabil.",
+                "tokens_clean": "fitur biasa cukup stabil",
+            },
+            {
+                "comment_id": "c3",
+                "text_raw": "Aplikasi sering error dan lambat sekali.",
+                "text_normalized": "aplikasi sering error dan lambat sekali.",
+                "tokens_clean": "aplikasi sering error lambat",
+            },
+        ],
+        columns=CLEAN_COLUMNS,
+    )
+    labeled_df = clean_df.copy()
+    labeled_df["sentiment"] = ["Positif", "Netral", "Negatif"]
+    labeled_df["confidence_score"] = [0.95, 0.775, 0.9]
+
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=clean_df,
+        raw_count=5,
+        duplicate_removed_count=1,
+        empty_removed_count=1,
+        clean_count=3,
+        wordcloud_tokens=[
+            "layan",
+            "aplikasi",
+            "bagus",
+            "bantu",
+            "fitur",
+            "biasa",
+            "cukup",
+            "stabil",
+            "aplikasi",
+            "sering",
+            "error",
+            "lambat",
+        ],
+    )
+    summary = {
+        "counts": {"Positif": 1, "Netral": 1, "Negatif": 1},
+        "percentages": {"Positif": 33.33, "Netral": 33.33, "Negatif": 33.33},
+        "high_confidence_ratio": 66.67,
+        "benchmark": dict(MODEL_BENCHMARK_METADATA),
+        "top_keywords": [("aplikasi", 2), ("layan", 1), ("bagus", 1)],
+    }
+    return prep, labeled_df, summary, 0.875
+
+
+def test_generate_job_assets_happy_path(tmp_path):
+    from analyzer.assets import GeneratedAssets, generate_job_assets
+
+    prep, labeled_df, summary, avg_confidence = _make_happy_inputs()
+    job_uuid = "11111111-2222-3333-4444-555555555555"
+
+    assets = generate_job_assets(
+        job_uuid=job_uuid,
+        platform="YOUTUBE",
+        source_title="Review Aplikasi Layanan Publik",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary=summary,
+        avg_confidence=avg_confidence,
+        storage_root=tmp_path,
+    )
+
+    assert isinstance(assets, GeneratedAssets)
+
+    expected_rel_paths = [
+        assets.raw_csv_path,
+        assets.clean_csv_path,
+        assets.labeled_csv_path,
+        assets.chart_dist_png_path,
+        assets.wordcloud_png_path,
+    ]
+    for rel_path in expected_rel_paths:
+        assert rel_path is not None
+        assert not Path(rel_path).is_absolute()
+        assert rel_path.startswith(f"{job_uuid}/")
+        assert (tmp_path / rel_path).is_file()
+
+    # Check UTF-8-BOM and exact columns for all 3 CSVs
+    csv_specs = [
+        (assets.raw_csv_path, RAW_COLUMNS, 5),
+        (assets.clean_csv_path, CLEAN_COLUMNS, 3),
+        (assets.labeled_csv_path, LABELED_COLUMNS, 3),
+    ]
+    for rel_path, expected_cols, expected_rows in csv_specs:
+        full_path = tmp_path / rel_path
+        raw_bytes = full_path.read_bytes()
+        assert raw_bytes.startswith(b"\xef\xbb\xbf")
+        df = pd.read_csv(full_path, encoding="utf-8-sig")
+        assert list(df.columns) == expected_cols
+        assert len(df) == expected_rows
+
+    # Check PNG headers and file sizes (> 1 KB)
+    for png_rel in (assets.chart_dist_png_path, assets.wordcloud_png_path):
+        png_bytes = (tmp_path / png_rel).read_bytes()
+        assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        assert len(png_bytes) > 1024
+
+    assert assets.top_keywords == [("aplikasi", 2), ("layan", 1), ("bagus", 1)]
+
+    summary_text = assets.bab4_summary
+    assert isinstance(summary_text, str) and len(summary_text) > 100
+    assert "YouTube" in summary_text
+    assert "Review Aplikasi Layanan Publik" in summary_text
+    assert "5" in summary_text
+    assert "3" in summary_text
+    assert "33.33%" in summary_text
+    assert "0.8750" in summary_text
+    assert "IndoNLU SmSA" in summary_text
+    assert "aplikasi" in summary_text
+
+
+def test_generate_job_assets_zero_clean_comments(tmp_path):
+    from analyzer.assets import generate_job_assets
+
+    raw_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "n1",
+                "author": "Spammer",
+                "text": "https://spam.example.com",
+                "like_count": 0,
+                "published_at": "2026-03-01T10:00:00Z",
+                "rating": None,
+            },
+            {
+                "comment_id": "n2",
+                "author": "Spammer2",
+                "text": "   @mention_only ",
+                "like_count": 0,
+                "published_at": "2026-03-01T10:05:00Z",
+                "rating": None,
+            },
+        ],
+        columns=RAW_COLUMNS,
+    )
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=pd.DataFrame(columns=CLEAN_COLUMNS),
+        raw_count=2,
+        duplicate_removed_count=0,
+        empty_removed_count=2,
+        clean_count=0,
+        wordcloud_tokens=[],
+    )
+    job_uuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+    assets = generate_job_assets(
+        job_uuid=job_uuid,
+        platform="PLAYSTORE",
+        source_title="Aplikasi Contoh",
+        prep=prep,
+        labeled_df=None,
+        summary=None,
+        avg_confidence=None,
+        storage_root=tmp_path,
+    )
+
+    assert assets.raw_csv_path == f"{job_uuid}/raw.csv"
+    assert (tmp_path / assets.raw_csv_path).is_file()
+    assert (tmp_path / assets.raw_csv_path).read_bytes().startswith(b"\xef\xbb\xbf")
+    raw_loaded = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
+    assert list(raw_loaded.columns) == RAW_COLUMNS
+    assert len(raw_loaded) == 2
+
+    assert assets.clean_csv_path is None
+    assert assets.labeled_csv_path is None
+    assert assets.chart_dist_png_path is None
+    assert assets.wordcloud_png_path is None
+    assert assets.top_keywords == []
+
+    job_dir = tmp_path / job_uuid
+    assert not (job_dir / "clean.csv").exists()
+    assert not (job_dir / "labeled.csv").exists()
+    assert not (job_dir / "chart_distribution.png").exists()
+    assert not (job_dir / "wordcloud.png").exists()
+
+    assert "Google Play Store" in assets.bab4_summary
+    assert "Aplikasi Contoh" in assets.bab4_summary
+    assert "2" in assets.bab4_summary
+    assert "duplikat" in assets.bab4_summary.lower() or "noise" in assets.bab4_summary.lower()
+
+
+def test_generate_job_assets_empty_wordcloud_tokens_falls_back_gracefully(tmp_path):
+    from analyzer.assets import generate_job_assets
+
+    raw_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "s1",
+                "author": "User1",
+                "text": "Yang ini saja deh",
+                "like_count": 1,
+                "published_at": "2026-03-01T10:00:00Z",
+                "rating": 4,
+            },
+            {
+                "comment_id": "s2",
+                "author": "User2",
+                "text": "Sudah ada lagi ya",
+                "like_count": 0,
+                "published_at": "2026-03-01T10:01:00Z",
+                "rating": 4,
+            },
+        ],
+        columns=RAW_COLUMNS,
+    )
+    clean_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "s1",
+                "text_raw": "Yang ini saja deh",
+                "text_normalized": "yang ini saja deh",
+                "tokens_clean": "",
+            },
+            {
+                "comment_id": "s2",
+                "text_raw": "Sudah ada lagi ya",
+                "text_normalized": "sudah ada lagi ya",
+                "tokens_clean": "",
+            },
+        ],
+        columns=CLEAN_COLUMNS,
+    )
+    labeled_df = clean_df.copy()
+    labeled_df["sentiment"] = ["Netral", "Positif"]
+    labeled_df["confidence_score"] = [0.75, 0.85]
+
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=clean_df,
+        raw_count=2,
+        duplicate_removed_count=0,
+        empty_removed_count=0,
+        clean_count=2,
+        wordcloud_tokens=[],
+    )
+    summary = {
+        "counts": {"Positif": 1, "Netral": 1, "Negatif": 0},
+        "percentages": {"Positif": 50.0, "Netral": 50.0, "Negatif": 0.0},
+        "high_confidence_ratio": 50.0,
+        "benchmark": dict(MODEL_BENCHMARK_METADATA),
+        "top_keywords": [],
+    }
+    job_uuid = "99999999-8888-7777-6666-555555555555"
+
+    assets = generate_job_assets(
+        job_uuid=job_uuid,
+        platform="PLAYSTORE",
+        source_title="Aplikasi Uji",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary=summary,
+        avg_confidence=0.80,
+        storage_root=tmp_path,
+    )
+
+    assert assets.wordcloud_png_path == f"{job_uuid}/wordcloud.png"
+    wc_bytes = (tmp_path / assets.wordcloud_png_path).read_bytes()
+    assert wc_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(wc_bytes) > 1024
+    assert assets.chart_dist_png_path == f"{job_uuid}/chart_distribution.png"
+    assert (tmp_path / assets.chart_dist_png_path).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(assets.top_keywords) > 0
+
+
+def test_generate_job_assets_all_punctuation_skips_wordcloud_without_crashing(tmp_path):
+    from analyzer.assets import generate_job_assets
+
+    raw_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "p1",
+                "author": "User1",
+                "text": "!!! ???",
+                "like_count": 0,
+                "published_at": "2026-03-01T10:00:00Z",
+                "rating": 3,
+            }
+        ],
+        columns=RAW_COLUMNS,
+    )
+    clean_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "p1",
+                "text_raw": "!!! ???",
+                "text_normalized": "!!! ???",
+                "tokens_clean": "",
+            }
+        ],
+        columns=CLEAN_COLUMNS,
+    )
+    labeled_df = clean_df.copy()
+    labeled_df["sentiment"] = ["Netral"]
+    labeled_df["confidence_score"] = [0.60]
+
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=clean_df,
+        raw_count=1,
+        duplicate_removed_count=0,
+        empty_removed_count=0,
+        clean_count=1,
+        wordcloud_tokens=[],
+    )
+    summary = {
+        "counts": {"Positif": 0, "Netral": 1, "Negatif": 0},
+        "percentages": {"Positif": 0.0, "Netral": 100.0, "Negatif": 0.0},
+        "high_confidence_ratio": 0.0,
+        "benchmark": dict(MODEL_BENCHMARK_METADATA),
+        "top_keywords": [],
+    }
+    job_uuid = "12345678-1234-1234-1234-123456789012"
+
+    assets = generate_job_assets(
+        job_uuid=job_uuid,
+        platform="YOUTUBE",
+        source_title="Video Simbol",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary=summary,
+        avg_confidence=0.60,
+        storage_root=tmp_path,
+    )
+
+    assert assets.wordcloud_png_path is None
+    assert not (tmp_path / job_uuid / "wordcloud.png").exists()
+    assert assets.chart_dist_png_path == f"{job_uuid}/chart_distribution.png"
+    assert (tmp_path / assets.chart_dist_png_path).is_file()
+    assert assets.top_keywords == []
+
+
+def test_assets_module_uses_headless_agg_backend():
+    import matplotlib
+    import analyzer.assets  # noqa: F401
+
+    assert matplotlib.get_backend().lower() == "agg"
