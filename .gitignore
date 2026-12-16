@@ -1,0 +1,11 @@
+﻿.venv/
+.worktrees/
+.superpowers/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+db.sqlite3
+private_storage/
+staticfiles/
+model_cache/
