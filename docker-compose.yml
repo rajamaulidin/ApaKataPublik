@@ -42,6 +42,7 @@ services:
 
   web:
     build: .
+    image: apakatapublik:latest
     command: sh -c "python manage.py migrate && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2"
     ports:
       - "8000:8000"
@@ -60,6 +61,7 @@ services:
 
   worker:
     build: .
+    image: apakatapublik:latest
     command: celery -A config worker -l info --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
     environment:
       <<: *app-env
@@ -76,6 +78,7 @@ services:
 
   beat:
     build: .
+    image: apakatapublik:latest
     command: celery -A config beat -l info -s /tmp/celerybeat-schedule
     environment:
       <<: *app-env

@@ -9,7 +9,9 @@ COPY scripts/export_onnx_model.py /build/scripts/export_onnx_model.py
 
 RUN mkdir -p /model_cache \
     && if [ "$EXPORT_MODEL" = "true" ]; then \
-        pip install --no-cache-dir "optimum[onnxruntime]" transformers \
+        pip install --no-cache-dir --default-timeout=300 --retries=5 \
+            --extra-index-url https://download.pytorch.org/whl/cpu \
+            "torch==2.6.0+cpu" "transformers==4.48.3" "optimum[onnxruntime]==1.24.0" \
         && python /build/scripts/export_onnx_model.py \
             --model-id w11wo/indonesian-roberta-base-sentiment-classifier \
             --output-dir /model_cache; \
@@ -31,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY requirements.txt /app/
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=300 --retries=5 -r requirements.txt
 
 COPY . /app/
 COPY --from=model-exporter /model_cache /app/model_cache
