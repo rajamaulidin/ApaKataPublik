@@ -16,7 +16,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 
-def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST-001", request_id: str = "req-123", timestamp: str = "2026-12-16T10:00:00Z", target: str = "/billing/webhooks/doku/") -> tuple[bytes, dict[str, str]]:
+def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST", request_id: str = "req-123", timestamp: str = "2026-12-16T10:00:00Z", target: str = "/billing/webhooks/doku/") -> tuple[bytes, dict[str, str]]:
     from billing.doku import generate_doku_signature
 
     raw_body = json.dumps(body_dict, separators=(",", ":")).encode("utf-8")
@@ -626,4 +626,64 @@ def test_checkout_create_handles_malformed_or_null_json_gracefully(client, bad_r
 
     view_order = PaymentOrder.objects.exclude(pk=direct_order.pk).get(user=user)
     assert view_order.status == PaymentOrder.Status.FAILED
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-REAL", DOKU_SECRET_KEY="SK-TEST")
+def test_webhook_rejects_mismatched_client_id_with_403(client):
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="wh_bad_cid", email="badcid@example.com")
+    order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-TEST-CID-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+    )
+    payload = {
+        "order": {"invoice_number": order.invoice_number, "amount": 5000},
+        "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+    }
+    raw_body, headers = _sign_webhook(payload, secret_key="SK-TEST", client_id="MCH-WRONG")
+
+    resp = client.post(
+        "/billing/webhooks/doku/",
+        data=raw_body,
+        content_type="application/json",
+        **headers,
+    )
+    assert resp.status_code == 403
+    order.refresh_from_db()
+    assert order.status == PaymentOrder.Status.PENDING
+
+
+@pytest.mark.django_db
+@override_settings(
+    DOKU_CLIENT_ID="MCH-TEST-RL",
+    DOKU_SECRET_KEY="SK-TEST-RL",
+    DOKU_BASE_URL="https://api-sandbox.doku.com",
+)
+@responses.activate
+def test_checkout_create_is_rate_limited(client):
+    from django.core.cache import cache
+
+    cache.clear()
+    try:
+        user = get_user_model().objects.create_user(username="buyer_rl", email="buyerrl@example.com")
+        client.force_login(user)
+
+        for _ in range(10):
+            responses.add(
+                responses.POST,
+                "https://api-sandbox.doku.com/checkout/v1/payment",
+                json={"response": {"payment": {"url": "https://sandbox.doku.com/checkout/qris/ok"}}},
+                status=200,
+            )
+            resp = client.post("/billing/checkout/CREDIT_1/")
+            assert resp.status_code == 302
+
+        blocked = client.post("/billing/checkout/CREDIT_1/")
+        assert blocked.status_code == 429
+    finally:
+        cache.clear()
 

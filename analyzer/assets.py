@@ -34,6 +34,28 @@ PLATFORM_DISPLAY_NAMES: dict[str, str] = {
 }
 
 _FALLBACK_WORD_RE = re.compile(r"[a-zA-Z0-9]+")
+_CSV_TEXT_COLUMNS = frozenset(
+    {"comment_id", "author", "text", "text_raw", "text_normalized", "tokens_clean"}
+)
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _fmt_id_int(value: int) -> str:
+    return f"{int(value):,}".replace(",", ".")
+
+
+def _fmt_id_dec(value: float, places: int = 2) -> str:
+    return f"{float(value):.{places}f}".replace(".", ",")
+
+
+def _sanitize_csv_cell(value: object) -> object:
+    """Neutralize Excel CSV formula injection on text cells starting with =, +, -, @, tab, or CR."""
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" ")
+    if value[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in _FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 @dataclass
@@ -52,7 +74,10 @@ def _rel_posix(path: Path, storage_root: Path) -> str:
 
 
 def _write_utf8_bom_csv(df: pd.DataFrame, columns: list[str], dest: Path) -> None:
-    normalized_df = df.reindex(columns=columns)
+    normalized_df = df.reindex(columns=columns).copy()
+    for col in normalized_df.columns:
+        if col in _CSV_TEXT_COLUMNS:
+            normalized_df[col] = normalized_df[col].map(_sanitize_csv_cell)
     normalized_df.to_csv(dest, index=False, encoding="utf-8-sig")
 
 
@@ -162,11 +187,11 @@ def _render_distribution_chart(
             ax.text(
                 bar.get_x() + bar.get_width() / 2,
                 height + offset,
-                f"{int(height)} ({pct:.2f}%)",
+                f"{_fmt_id_int(int(height))} ({_fmt_id_dec(pct)}%)",
                 ha="center",
                 va="bottom",
                 fontsize=10,
-                fontweight="semibold",
+                fontweight="bold",
                 color="#0F172A",
             )
 
@@ -222,10 +247,10 @@ def _build_bab4_summary(
     if prep.clean_count == 0:
         return (
             f"Berdasarkan hasil ekstraksi komentar pada platform {platform_label} dengan judul "
-            f'"{title_label}", diperoleh sebanyak {prep.raw_count} komentar mentah. '
+            f'"{title_label}", diperoleh sebanyak {_fmt_id_int(prep.raw_count)} komentar mentah. '
             f"Setelah melalui tahap pembersihan dan prapemrosesan teks, seluruh komentar "
-            f"tereliminasi karena terdiri atas {prep.duplicate_removed_count} komentar duplikat "
-            f"dan {prep.empty_removed_count} komentar kosong atau noise (seperti tautan, mention, "
+            f"tereliminasi karena terdiri atas {_fmt_id_int(prep.duplicate_removed_count)} komentar duplikat "
+            f"dan {_fmt_id_int(prep.empty_removed_count)} komentar kosong atau noise (seperti tautan, mention, "
             f"atau karakter non-informatif), sehingga jumlah data bersih yang tersisa adalah 0 komentar. "
             f"Oleh karena itu, proses pelabelan sentimen, pembuatan grafik distribusi, serta Word Cloud "
             f"tidak dapat dijalankan, dan data mentah tetap terdokumentasi pada berkas raw.csv."
@@ -233,10 +258,19 @@ def _build_bab4_summary(
 
     resolved_counts = counts or {label: 0 for label in SENTIMENT_LABELS}
     resolved_pct = percentages or {label: 0.0 for label in SENTIMENT_LABELS}
-    dominant_label = max(SENTIMENT_LABELS, key=lambda lbl: (resolved_counts[lbl], resolved_pct[lbl]))
+    max_count = max(resolved_counts.values())
+    top_labels = [lbl for lbl in SENTIMENT_LABELS if resolved_counts[lbl] == max_count]
+    if len(top_labels) == 1:
+        dominance_clause = f"sentimen {top_labels[0]} merupakan kategori yang paling dominan"
+    elif len(top_labels) == 2:
+        joined = f"{top_labels[0]} dan {top_labels[1]}"
+        dominance_clause = f"terdapat proporsi seimbang pada kategori dominan ({joined})"
+    else:
+        joined = f"{', '.join(top_labels[:-1])}, dan {top_labels[-1]}"
+        dominance_clause = f"terdapat proporsi seimbang pada kategori dominan ({joined})"
 
     if top_keywords:
-        kw_preview = ", ".join(f'"{word}" ({freq})' for word, freq in top_keywords[:5])
+        kw_preview = ", ".join(f'"{word}" ({_fmt_id_int(freq)})' for word, freq in top_keywords[:5])
         keyword_sentence = f"Kata kunci yang paling dominan muncul dalam korpus bersih meliputi {kw_preview}."
     else:
         keyword_sentence = (
@@ -252,26 +286,26 @@ def _build_bab4_summary(
     high_conf_note = ""
     if high_confidence_ratio is not None:
         high_conf_note = (
-            f" dengan proporsi prediksi berkeyakinan tinggi (>= 0.80) sebesar "
-            f"{high_confidence_ratio:.2f}%"
+            f" dengan proporsi prediksi berkeyakinan tinggi (>= 0,80) sebesar "
+            f"{_fmt_id_dec(high_confidence_ratio)}%"
         )
 
     return (
         f"Berdasarkan proses ekstraksi data pada platform {platform_label} untuk sumber "
-        f'"{title_label}", berhasil dikumpulkan sebanyak {prep.raw_count} komentar mentah. '
-        f"Pada tahap prapemrosesan data, dilakukan penghapusan terhadap {prep.duplicate_removed_count} "
-        f"komentar duplikat dan {prep.empty_removed_count} komentar kosong/noise, sehingga diperoleh "
-        f"{prep.clean_count} komentar bersih yang siap dianalisis. "
-        f"Hasil klasifikasi sentimen menunjukkan bahwa sentimen {dominant_label} merupakan kategori "
-        f"yang paling dominan, dengan rincian sentimen Positif sebanyak {resolved_counts['Positif']} "
-        f"komentar ({resolved_pct['Positif']:.2f}%), sentimen Netral sebanyak {resolved_counts['Netral']} "
-        f"komentar ({resolved_pct['Netral']:.2f}%), dan sentimen Negatif sebanyak "
-        f"{resolved_counts['Negatif']} komentar ({resolved_pct['Negatif']:.2f}%). "
+        f'"{title_label}", berhasil dikumpulkan sebanyak {_fmt_id_int(prep.raw_count)} komentar mentah. '
+        f"Pada tahap prapemrosesan data, dilakukan penghapusan terhadap {_fmt_id_int(prep.duplicate_removed_count)} "
+        f"komentar duplikat dan {_fmt_id_int(prep.empty_removed_count)} komentar kosong/noise, sehingga diperoleh "
+        f"{_fmt_id_int(prep.clean_count)} komentar bersih yang siap dianalisis. "
+        f"Hasil klasifikasi sentimen menunjukkan bahwa {dominance_clause}, dengan rincian "
+        f"sentimen Positif sebanyak {_fmt_id_int(resolved_counts['Positif'])} "
+        f"komentar ({_fmt_id_dec(resolved_pct['Positif'])}%), sentimen Netral sebanyak {_fmt_id_int(resolved_counts['Netral'])} "
+        f"komentar ({_fmt_id_dec(resolved_pct['Netral'])}%), dan sentimen Negatif sebanyak "
+        f"{_fmt_id_int(resolved_counts['Negatif'])} komentar ({_fmt_id_dec(resolved_pct['Negatif'])}%). "
         f"{keyword_sentence} "
         f"Pelabelan dilakukan menggunakan model {model_name} dengan rata-rata confidence score "
-        f"sebesar {conf_val:.4f} ({conf_val * 100:.2f}%){high_conf_note}. "
+        f"sebesar {_fmt_id_dec(conf_val, 4)} ({_fmt_id_dec(conf_val * 100)}%){high_conf_note}. "
         f"Sebagai acuan metodologis, model ini memiliki skor benchmark resmi pada dataset "
-        f"{benchmark_dataset} sebesar {benchmark_acc:.2f}% (Accuracy) dan {benchmark_f1:.2f}% "
+        f"{benchmark_dataset} sebesar {_fmt_id_dec(benchmark_acc)}% (Accuracy) dan {_fmt_id_dec(benchmark_f1)}% "
         f"(F1-Macro), sedangkan keandalan pada data komentar baru ini dievaluasi melalui distribusi "
         f"confidence score karena tidak tersedia label ground truth."
     )

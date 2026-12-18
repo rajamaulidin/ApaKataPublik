@@ -53,8 +53,9 @@ def verify_doku_signature(
     raw_body: bytes | str,
     request_target: str,
     secret_key: str,
+    expected_client_id: str | None = None,
 ) -> bool:
-    """Verify incoming DOKU HMAC-SHA256 signature using constant-time comparison."""
+    """Verify incoming DOKU Client-Id and HMAC-SHA256 signature using constant-time comparison."""
     if not secret_key:
         return False
 
@@ -66,6 +67,17 @@ def verify_doku_signature(
 
     if not all((client_id, request_id, request_timestamp, provided_signature)):
         return False
+
+    if expected_client_id:
+        try:
+            client_ok = hmac.compare_digest(
+                str(expected_client_id).encode("utf-8"),
+                str(client_id).encode("utf-8"),
+            )
+        except UnicodeEncodeError:
+            return False
+        if not client_ok:
+            return False
 
     _, expected_signature = generate_doku_signature(
         client_id=str(client_id),

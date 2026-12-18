@@ -353,7 +353,7 @@
                     Pratinjau Grafik Distribusi PNG
                   </figcaption>
                   <img
-                    src="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}"
+                    src="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}?inline=1"
                     alt="Grafik distribusi sentimen resolusi tinggi untuk {{ job.source_title|default:job.source_id }}"
                     width="850"
                     height="520"
@@ -367,7 +367,7 @@
                     Pratinjau Word Cloud PNG
                   </figcaption>
                   <img
-                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}"
+                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}?inline=1"
                     alt="Word cloud kata kunci dominan untuk {{ job.source_title|default:job.source_id }}"
                     width="1000"
                     height="563"
@@ -432,6 +432,18 @@
       }
 
       var dataEl = document.getElementById("sentiment-chart-data");
+      if (dataEl && typeof Chart === "undefined") {
+        ["sentiment-bar-chart", "sentiment-doughnut-chart"].forEach(function (cid) {
+          var canvas = document.getElementById(cid);
+          if (canvas && canvas.parentElement) {
+            var note = document.createElement("p");
+            note.className = "m-0 text-sm";
+            note.style.color = "var(--text-secondary)";
+            note.textContent = "Grafik interaktif tidak dapat dimuat (CDN offline). Gunakan pratinjau & unduhan PNG 300 DPI di bawah.";
+            canvas.parentElement.replaceChild(note, canvas);
+          }
+        });
+      }
       if (dataEl && typeof Chart !== "undefined") {
         var payload = JSON.parse(dataEl.textContent);
         var barCanvas = document.getElementById("sentiment-bar-chart");

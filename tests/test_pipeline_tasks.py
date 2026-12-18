@@ -468,15 +468,22 @@ def test_cleanup_expired_assets_deletes_only_expired_files(tmp_path):
 def test_celery_beat_schedule_config():
     assert settings.CELERY_TIMEZONE == "Asia/Jakarta"
     assert hasattr(settings, "CELERY_BEAT_SCHEDULE")
-    entries = [
+    cleanup_entries = [
         entry
         for entry in settings.CELERY_BEAT_SCHEDULE.values()
         if entry.get("task") == "analyzer.tasks.cleanup_expired_assets"
     ]
-    assert len(entries) == 1
-    schedule = entries[0]["schedule"]
+    assert len(cleanup_entries) == 1
+    schedule = cleanup_entries[0]["schedule"]
     assert schedule.hour == {3}
     assert schedule.minute == {0}
+
+    recover_entries = [
+        entry
+        for entry in settings.CELERY_BEAT_SCHEDULE.values()
+        if entry.get("task") == "analyzer.tasks.recover_stale_jobs"
+    ]
+    assert len(recover_entries) == 1
 
 
 @pytest.mark.django_db
@@ -665,5 +672,113 @@ def test_run_analysis_job_zero_raw_comments_marks_failed_and_auto_refunds(tmp_pa
         ).count()
         == 1
     )
+
+
+@pytest.mark.django_db
+def test_run_analysis_job_soft_time_limit_triggers_auto_refund(tmp_path, monkeypatch):
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from analyzer import tasks
+    from analyzer.models import AnalysisJob
+    from billing.quota import reserve_quota_for_job
+
+    user = get_user_model().objects.create_user(
+        username="timeout_user",
+        email="timeout@example.com",
+        free_trial_used=True,
+        credit_balance=1,
+    )
+    job_id = uuid.uuid4()
+    reserve_quota_for_job(user.id, preferred_source="CREDIT", job_id=job_id)
+    job = AnalysisJob.objects.create(
+        id=job_id,
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Video Timeout",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+    )
+
+    def raise_soft_timeout(**kwargs):
+        raise SoftTimeLimitExceeded()
+
+    monkeypatch.setattr(tasks, "crawl_comments", raise_soft_timeout)
+
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        result = tasks.run_analysis_job(str(job.id))
+
+    assert result == AnalysisJob.Status.FAILED
+    job.refresh_from_db()
+    assert job.status == AnalysisJob.Status.FAILED
+    assert "batas waktu maksimum" in job.error_message.lower()
+    assert job.refunded_at is not None
+    user.refresh_from_db()
+    assert user.credit_balance == 1
+
+
+@pytest.mark.django_db
+def test_recover_stale_jobs_fails_and_refunds_only_stale_active_jobs():
+    from analyzer.models import AnalysisJob
+    from analyzer.tasks import recover_stale_jobs
+    from billing.quota import reserve_quota_for_job
+
+    user = get_user_model().objects.create_user(
+        username="stale_owner",
+        email="stale_owner@example.com",
+        free_trial_used=True,
+        credit_balance=2,
+    )
+    stale_id = uuid.uuid4()
+    fresh_id = uuid.uuid4()
+    reserve_quota_for_job(user.id, preferred_source="CREDIT", job_id=stale_id)
+    reserve_quota_for_job(user.id, preferred_source="CREDIT", job_id=fresh_id)
+    user.refresh_from_db()
+    assert user.credit_balance == 0
+
+    stale_job = AnalysisJob.objects.create(
+        id=stale_id,
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Job Stuck",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+        status=AnalysisJob.Status.LABELING,
+        progress_percent=65,
+    )
+    AnalysisJob.objects.filter(pk=stale_job.pk).update(
+        updated_at=timezone.now() - timedelta(minutes=45)
+    )
+
+    fresh_job = AnalysisJob.objects.create(
+        id=fresh_id,
+        user=user,
+        platform=AnalysisJob.Platform.PLAYSTORE,
+        source_url="https://play.google.com/store/apps/details?id=com.example.fresh",
+        source_id="com.example.fresh",
+        source_title="Job Fresh",
+        quota_source=AnalysisJob.QuotaSource.CREDIT,
+        max_comments=3000,
+        status=AnalysisJob.Status.CRAWLING,
+        progress_percent=20,
+    )
+
+    recovered = recover_stale_jobs(stale_minutes=30)
+    assert recovered == 1
+
+    stale_job.refresh_from_db()
+    assert stale_job.status == AnalysisJob.Status.FAILED
+    assert stale_job.refunded_at is not None
+    assert "terhenti" in stale_job.error_message.lower()
+
+    fresh_job.refresh_from_db()
+    assert fresh_job.status == AnalysisJob.Status.CRAWLING
+    assert fresh_job.refunded_at is None
+
+    user.refresh_from_db()
+    assert user.credit_balance == 1
 
 

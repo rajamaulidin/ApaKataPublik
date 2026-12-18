@@ -43,6 +43,8 @@ def _make_youtube_client(video_response: dict, comment_response: dict | Exceptio
         ("https://youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
         ("https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share", "dQw4w9WgXcQ"),
         ("http://m.youtube.com/shorts/AbCd_123-xy", "AbCd_123-xy"),
+        ("https://www.youtube.com/live/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://youtube.com/live/AbCd_123-xy?si=live123", "AbCd_123-xy"),
     ],
 )
 def test_parse_target_url_valid_youtube_variants(url, expected_id):
@@ -286,3 +288,17 @@ def test_probe_rejects_invalid_sort_order_and_handles_upstream_errors(monkeypatc
     assert ps_err_res.valid is False
     assert ps_err_res.platform == "PLAYSTORE"
     assert ps_err_res.error_message
+
+
+def test_youtube_probe_accepts_non_empty_comments_even_when_comment_count_lags_zero():
+    yt = _make_youtube_client(
+        video_response={"items": [{"snippet": {"title": "Video Baru Tayang"}, "statistics": {"commentCount": "0"}}]},
+        comment_response={"items": [{"id": "c_first"}]},
+    )
+
+    result = probe_target_availability("https://www.youtube.com/live/dQw4w9WgXcQ", youtube_client=yt)
+
+    assert result.valid is True
+    assert result.platform == "YOUTUBE"
+    assert result.source_id == "dQw4w9WgXcQ"
+    assert result.title == "Video Baru Tayang"

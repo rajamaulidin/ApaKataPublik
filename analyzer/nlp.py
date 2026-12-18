@@ -1,7 +1,9 @@
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 import html
+import inspect
 import json
 from pathlib import Path
 import re
@@ -69,7 +71,8 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _REPEATED_CHAR_RE = re.compile(r"([^\d\s])\1{2,}")
 _WORD_BOUNDARY_RE = re.compile(r"\b([a-z0-9]+)\b")
 _ALPHA_TOKEN_RE = re.compile(r"[a-z]+")
-_ZERO_WIDTH_CHARS = frozenset({"\u200b", "\u200c", "\u200d", "\ufeff"})
+_GLUED_PUNCT_RE = re.compile(r"(?<=[A-Za-z])([.,!?])(?=[A-Za-z])")
+_ZERO_WIDTH_CHARS = frozenset({"\u200b", "\u200c", "\u200d", "\ufeff", "\ufe0e", "\ufe0f", "\u20e3"})
 
 
 @dataclass
@@ -136,9 +139,12 @@ def _clean_raw_text(text: object) -> str:
     cleaned = _URL_RE.sub(" ", cleaned)
     cleaned = _MENTION_RE.sub(" ", cleaned)
     cleaned = "".join(
-        " " if (unicodedata.category(ch) == "Cc" or ch in _ZERO_WIDTH_CHARS) else ch
+        " "
+        if (unicodedata.category(ch) in ("Cc", "Cf", "So") or ch in _ZERO_WIDTH_CHARS)
+        else ch
         for ch in cleaned
     )
+    cleaned = _GLUED_PUNCT_RE.sub(r"\1 ", cleaned)
     return _WHITESPACE_RE.sub(" ", cleaned).strip()
 
 
@@ -328,15 +334,24 @@ class SentimentModelRunner:
             for key, val in encoded_items.items()
         }
 
-    def predict_batch(self, texts: list[str]) -> list[tuple[str, float]]:
+    def predict_batch(
+        self,
+        texts: list[str],
+        progress_cb: Callable[[int, int], None] | None = None,
+    ) -> list[tuple[str, float]]:
         if not texts:
             return []
 
         self._ensure_loaded()
-        results: list[tuple[str, float]] = []
+        total = len(texts)
+        # Stable sort by length minimizes padding waste on CPU ONNX batches without changing output order.
+        sorted_indices = sorted(range(total), key=lambda idx: len(texts[idx]))
+        ordered_results: list[tuple[str, float] | None] = [None] * total
+        processed = 0
 
-        for start in range(0, len(texts), self.batch_size):
-            batch = texts[start : start + self.batch_size]
+        for start in range(0, total, self.batch_size):
+            batch_indices = sorted_indices[start : start + self.batch_size]
+            batch = [texts[idx] for idx in batch_indices]
             encoded = self.tokenizer(
                 batch,
                 padding=True,
@@ -355,9 +370,13 @@ class SentimentModelRunner:
                 raw_label = self._resolved_id2label[int(pred_id)]
                 label = _normalize_sentiment_label(raw_label)
                 confidence = float(probs[row_idx, int(pred_id)])
-                results.append((label, confidence))
+                ordered_results[batch_indices[row_idx]] = (label, confidence)
 
-        return results
+            processed += len(batch_indices)
+            if progress_cb is not None:
+                progress_cb(processed, total)
+
+        return [item for item in ordered_results if item is not None]
 
 
 def _compute_top_keywords(df: pd.DataFrame, limit: int = 15) -> list[tuple[str, int]]:
@@ -383,6 +402,7 @@ def _get_default_sentiment_runner(model_dir_str: str) -> SentimentModelRunner:
 def analyze_sentiment(
     clean_df: pd.DataFrame,
     runner: SentimentModelRunner | None = None,
+    progress_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[pd.DataFrame, dict, float]:
     """Run batch sentiment inference on un-stemmed normalized texts and compute summary metrics."""
     labeled_df = clean_df.copy()
@@ -401,7 +421,10 @@ def analyze_sentiment(
         str(Path(settings.SENTIMENT_MODEL_DIR).resolve())
     )
     texts = labeled_df["text_normalized"].fillna("").astype(str).tolist()
-    predictions = active_runner.predict_batch(texts)
+    if progress_cb is not None and "progress_cb" in inspect.signature(active_runner.predict_batch).parameters:
+        predictions = active_runner.predict_batch(texts, progress_cb=progress_cb)
+    else:
+        predictions = active_runner.predict_batch(texts)
 
     if len(predictions) != len(labeled_df):
         raise RuntimeError(

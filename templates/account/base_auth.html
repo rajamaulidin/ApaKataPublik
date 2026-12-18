@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="{% url 'favicon' %}" />
   <title>{% block page_title %}Masuk — ApaKataPublik{% endblock %}</title>
   <style>
     :root {
@@ -100,6 +101,7 @@
       border-radius: 10px;
       background-color: var(--accent);
       color: #FFFFFF;
+      font-family: inherit;
       font-size: 1rem;
       font-weight: 700;
       cursor: pointer;
@@ -183,6 +185,11 @@
       </form>
 
       {% block auth_after_cta %}{% endblock %}
+
+      <footer style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-warm); display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; font-size: 0.8125rem;">
+        <a href="{% url 'dashboard:terms' %}" style="color: var(--text-secondary); text-decoration: none; font-weight: 600;">Syarat &amp; Ketentuan</a>
+        <a href="{% url 'dashboard:privacy' %}" style="color: var(--text-secondary); text-decoration: none; font-weight: 600;">Kebijakan Privasi</a>
+      </footer>
     </section>
   </main>
 </body>

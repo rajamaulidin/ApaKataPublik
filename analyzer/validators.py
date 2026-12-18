@@ -55,11 +55,11 @@ def _extract_youtube_video_id(hostname: str, parsed) -> str:
                     "URL YouTube /watch harus menyertakan tepat satu parameter ?v=<video_id>."
                 )
             video_id = v_vals[0]
-        elif len(segments) == 2 and segments[0] == "shorts":
+        elif len(segments) == 2 and segments[0] in ("shorts", "live"):
             video_id = segments[1]
         else:
             raise ValueError(
-                "Format URL YouTube tidak didukung. Gunakan link watch?v=, youtu.be/, atau /shorts/."
+                "Format URL YouTube tidak didukung. Gunakan link watch?v=, youtu.be/, /shorts/, atau /live/."
             )
 
     if not YOUTUBE_VIDEO_ID_RE.match(video_id):
@@ -207,7 +207,7 @@ def _probe_youtube(video_id: str, youtube_client=None) -> TargetProbeResult:
         )
 
     item = items[0]
-    title = (item.get("snippet") or {}).get("title", "")
+    title = (item.get("snippet") or {}).get("title") or ""
     comment_count_raw = (item.get("statistics") or {}).get("commentCount")
 
     try:
@@ -228,14 +228,7 @@ def _probe_youtube(video_id: str, youtube_client=None) -> TargetProbeResult:
         )
 
     comment_items = (comment_response or {}).get("items") or []
-    has_zero_stat = False
-    if comment_count_raw is not None:
-        try:
-            has_zero_stat = int(comment_count_raw) <= 0
-        except (TypeError, ValueError):
-            has_zero_stat = False
-
-    if not comment_items or has_zero_stat:
+    if not comment_items:
         return TargetProbeResult(
             valid=False,
             platform="YOUTUBE",
@@ -284,7 +277,7 @@ def _probe_playstore(app_id: str, sort_order: str) -> TargetProbeResult:
             error_message="Aplikasi tidak ditemukan di Google Play Store.",
         )
 
-    title = app_info.get("title", "")
+    title = app_info.get("title") or ""
 
     try:
         reviews_result = google_play_scraper.reviews(

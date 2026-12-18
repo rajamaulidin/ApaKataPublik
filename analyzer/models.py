@@ -74,6 +74,7 @@ class AnalysisJob(models.Model):
     refunded_at = models.DateTimeField(null=True, blank=True)
     error_message = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

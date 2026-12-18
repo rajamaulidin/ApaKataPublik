@@ -3,6 +3,8 @@ x-app-env: &app-env
   DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+  SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-True}
+  SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-31536000}
   DATABASE_URL: ${DATABASE_URL:-postgres://apakata:apakata_dev_password@db:5432/apakata_publik}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   CELERY_TASK_ALWAYS_EAGER: ${CELERY_TASK_ALWAYS_EAGER:-False}
@@ -19,13 +21,13 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: apakata_publik
-      POSTGRES_USER: apakata
-      POSTGRES_PASSWORD: apakata_dev_password
+      POSTGRES_DB: ${POSTGRES_DB:-apakata_publik}
+      POSTGRES_USER: ${POSTGRES_USER:-apakata}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apakata_dev_password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U apakata -d apakata_publik"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-apakata} -d ${POSTGRES_DB:-apakata_publik}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -50,6 +52,7 @@ services:
       <<: *app-env
     volumes:
       - .:/app
+      - staticfiles:/app/staticfiles
       - private_storage:/app/private_storage
       # Populated from image /app/model_cache on initial volume creation
       - model_cache:/app/model_cache
@@ -67,6 +70,7 @@ services:
       <<: *app-env
     volumes:
       - .:/app
+      - staticfiles:/app/staticfiles
       - private_storage:/app/private_storage
       # Populated from image /app/model_cache on initial volume creation
       - model_cache:/app/model_cache
@@ -84,6 +88,7 @@ services:
       <<: *app-env
     volumes:
       - .:/app
+      - staticfiles:/app/staticfiles
       - private_storage:/app/private_storage
     depends_on:
       db:
@@ -94,5 +99,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  staticfiles:
   private_storage:
   model_cache:

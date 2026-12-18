@@ -177,8 +177,9 @@ def test_generate_job_assets_happy_path(tmp_path):
     assert "Review Aplikasi Layanan Publik" in summary_text
     assert "5" in summary_text
     assert "3" in summary_text
-    assert "33.33%" in summary_text
-    assert "0.8750" in summary_text
+    assert "33,33%" in summary_text
+    assert "0,8750" in summary_text
+    assert "Positif, Netral, dan Negatif" in summary_text
     assert "IndoNLU SmSA" in summary_text
     assert "aplikasi" in summary_text
 
@@ -409,3 +410,103 @@ def test_assets_module_uses_headless_agg_backend():
     import analyzer.assets  # noqa: F401
 
     assert matplotlib.get_backend().lower() == "agg"
+
+
+def test_generate_job_assets_sanitizes_csv_formula_injection_and_formats_indonesian_numbers(tmp_path):
+    from analyzer.assets import generate_job_assets
+
+    raw_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "f1",
+                "author": "=HYPERLINK(\"http://evil.test\",\"Klik\")",
+                "text": "=CMD|' /C calc'!A0",
+                "like_count": 1200,
+                "published_at": "2026-03-01T10:00:00Z",
+                "rating": 5,
+            },
+            {
+                "comment_id": "f2",
+                "author": "+admin",
+                "text": "@SUM(A1:A10)",
+                "like_count": -1,
+                "published_at": "2026-03-01T11:00:00Z",
+                "rating": 1,
+            },
+            {
+                "comment_id": "f3",
+                "author": "-minus",
+                "text": "\t=1+1",
+                "like_count": 0,
+                "published_at": "2026-03-01T12:00:00Z",
+                "rating": 3,
+            },
+        ],
+        columns=RAW_COLUMNS,
+    )
+    clean_df = pd.DataFrame(
+        [
+            {
+                "comment_id": "f1",
+                "text_raw": "=CMD|' /C calc'!A0",
+                "text_normalized": "=cmd",
+                "tokens_clean": "+token",
+            }
+        ],
+        columns=CLEAN_COLUMNS,
+    )
+    labeled_df = clean_df.copy()
+    labeled_df["sentiment"] = ["Positif"]
+    labeled_df["confidence_score"] = [0.9125]
+
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=clean_df,
+        raw_count=1250,
+        duplicate_removed_count=200,
+        empty_removed_count=50,
+        clean_count=1000,
+        wordcloud_tokens=["mantap"],
+    )
+    summary = {
+        "counts": {"Positif": 700, "Netral": 200, "Negatif": 100},
+        "percentages": {"Positif": 70.0, "Netral": 20.0, "Negatif": 10.0},
+        "high_confidence_ratio": 85.5,
+        "benchmark": dict(MODEL_BENCHMARK_METADATA),
+        "top_keywords": [("mantap", 1500)],
+    }
+
+    assets = generate_job_assets(
+        job_uuid="55555555-6666-7777-8888-999999999999",
+        platform="YOUTUBE",
+        source_title="Uji Formula CSV",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary=summary,
+        avg_confidence=0.9125,
+        storage_root=tmp_path,
+    )
+
+    loaded_raw = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
+    assert loaded_raw.loc[0, "author"].startswith("'=")
+    assert loaded_raw.loc[0, "text"].startswith("'=")
+    assert loaded_raw.loc[1, "author"] == "'+admin"
+    assert loaded_raw.loc[1, "text"] == "'@SUM(A1:A10)"
+    assert loaded_raw.loc[2, "author"] == "'-minus"
+    assert loaded_raw.loc[2, "text"].startswith("'\t")
+    # Numeric columns must remain untampered
+    assert int(loaded_raw.loc[0, "like_count"]) == 1200
+    assert int(loaded_raw.loc[1, "like_count"]) == -1
+
+    loaded_labeled = pd.read_csv(tmp_path / assets.labeled_csv_path, encoding="utf-8-sig")
+    assert loaded_labeled.loc[0, "text_raw"].startswith("'=")
+    assert loaded_labeled.loc[0, "text_normalized"] == "'=cmd"
+    assert loaded_labeled.loc[0, "tokens_clean"] == "'+token"
+    assert float(loaded_labeled.loc[0, "confidence_score"]) == pytest.approx(0.9125)
+
+    # Indonesian thousand/decimal formatting in Bab 4 summary
+    assert "1.250 komentar mentah" in assets.bab4_summary
+    assert "1.000 komentar bersih" in assets.bab4_summary
+    assert '"mantap" (1.500)' in assets.bab4_summary
+    assert "0,9125 (91,25%)" in assets.bab4_summary
+    assert "85,50%" in assets.bab4_summary

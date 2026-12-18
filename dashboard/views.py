@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -145,12 +146,16 @@ def ratelimited_view(request, exception=None):
 def home(request):
     """Render the main analysis workspace with URL validation and guided output preview."""
     quota = get_available_quota_options(request.user)
+    draft_source_url = request.session.pop("draft_source_url", "")
+    draft_sort_order = request.session.pop("draft_sort_order", "NEWEST")
     return render(
         request,
         "dashboard/home.html",
         {
             "quota": quota,
             "active_nav": "home",
+            "draft_source_url": draft_source_url,
+            "draft_sort_order": draft_sort_order,
         },
     )
 
@@ -186,6 +191,8 @@ def create_job(request):
 
     probe = probe_target_availability(source_url, sort_order=sort_order)
     if not probe.valid:
+        request.session["draft_source_url"] = source_url[:500]
+        request.session["draft_sort_order"] = sort_order if sort_order in ("NEWEST", "RELEVANT") else "NEWEST"
         messages.error(
             request,
             probe.error_message
@@ -196,12 +203,32 @@ def create_job(request):
     try:
         normalized_url = parse_target_url(source_url).normalized_url
     except ValueError as exc:
+        request.session["draft_source_url"] = source_url[:500]
+        request.session["draft_sort_order"] = sort_order if sort_order in ("NEWEST", "RELEVANT") else "NEWEST"
         messages.error(request, str(exc))
         return redirect("dashboard:home")
 
     job_id = uuid.uuid4()
     try:
         with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            existing_active = (
+                AnalysisJob.objects.filter(
+                    user=request.user,
+                    platform=probe.platform,
+                    source_id=probe.source_id,
+                    status__in=ACTIVE_JOB_STATUSES,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if existing_active is not None:
+                messages.info(
+                    request,
+                    "Analisis untuk tautan ini sedang berjalan. Anda diarahkan ke halaman progres tanpa memotong kuota tambahan.",
+                )
+                return redirect("dashboard:job_detail", job_id=existing_active.id)
+
             quota_source, max_comments = reserve_quota_for_job(
                 user_id=request.user.pk,
                 preferred_source=preferred_source,
@@ -359,16 +386,22 @@ def job_status(request, job_id):
 @login_required
 @require_GET
 def download_asset(request, job_id, asset_type):
-    """Serve private CSV or PNG job assets exclusively to the owning user."""
+    """Serve private CSV or PNG job assets exclusively to the owning user with no-store caching."""
     job = get_object_or_404(AnalysisJob, id=job_id, user=request.user)
     file_path, content_type = _resolve_asset_file(job, asset_type)
     download_name = f"apakatapublik-{str(job.id)[:8]}-{file_path.name}"
-    return FileResponse(
+    inline_requested = request.GET.get("inline") == "1" and asset_type in (
+        "chart_dist_png",
+        "wordcloud_png",
+    )
+    response = FileResponse(
         file_path.open("rb"),
-        as_attachment=True,
+        as_attachment=not inline_requested,
         filename=download_name,
         content_type=content_type,
     )
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required
@@ -393,6 +426,8 @@ def history(request):
         for job in page_obj.object_list
     ]
 
+    has_active_jobs = any(row["is_active"] for row in job_rows)
+
     return render(
         request,
         "dashboard/history.html",
@@ -401,6 +436,7 @@ def history(request):
             "active_nav": "history",
             "page_obj": page_obj,
             "job_rows": job_rows,
+            "has_active_jobs": has_active_jobs,
         },
     )
 

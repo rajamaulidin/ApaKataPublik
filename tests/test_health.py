@@ -12,6 +12,10 @@ def _load_settings_module(monkeypatch, env: dict[str, str | None]):
         "DJANGO_SECRET_KEY",
         "ALLOWED_HOSTS",
         "CSRF_TRUSTED_ORIGINS",
+        "SECURE_SSL_REDIRECT",
+        "SECURE_HSTS_SECONDS",
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+        "SECURE_HSTS_PRELOAD",
         "DATABASE_URL",
         "REDIS_URL",
         "CELERY_TASK_ALWAYS_EAGER",
@@ -150,6 +154,10 @@ def test_production_https_proxy_csrf_and_secure_cookie_settings(monkeypatch):
     )
     assert prod_mod.CSRF_TRUSTED_ORIGINS == ["https://apakatapublik.id"]
     assert prod_mod.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
+    assert prod_mod.SECURE_SSL_REDIRECT is True
+    assert prod_mod.SECURE_HSTS_SECONDS == 31536000
+    assert prod_mod.SECURE_HSTS_INCLUDE_SUBDOMAINS is True
+    assert prod_mod.SECURE_HSTS_PRELOAD is True
     assert prod_mod.SESSION_COOKIE_SECURE is True
     assert prod_mod.CSRF_COOKIE_SECURE is True
     assert prod_mod.ACCOUNT_DEFAULT_HTTP_PROTOCOL == "https"
@@ -220,6 +228,7 @@ def test_dockerfile_has_multistage_onnx_model_exporter():
     runtime_stage = dockerfile_text[runtime_idx:]
     assert "optimum" not in runtime_stage
     assert "torch" not in runtime_stage
+    assert "USER appuser" in runtime_stage
 
 
 def test_docker_compose_and_env_example_production_hardening():
@@ -244,5 +253,21 @@ def test_docker_compose_and_env_example_production_hardening():
 
     env_example = (root / ".env.example").read_text(encoding="utf-8")
     assert "CSRF_TRUSTED_ORIGINS=" in env_example
+    assert "POSTGRES_PASSWORD=" in env_example
+    assert "SECURE_HSTS_SECONDS=" in env_example
+
+    db_env = compose["services"]["db"]["environment"]
+    assert db_env["POSTGRES_PASSWORD"] == "${POSTGRES_PASSWORD:-apakata_dev_password}"
+
+    prod_compose_path = root / "docker-compose.prod.yml"
+    assert prod_compose_path.is_file()
+    prod_non_comment_lines = [
+        line
+        for line in prod_compose_path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    ]
+    prod_body = "\n".join(prod_non_comment_lines)
+    assert ".:/app" not in prod_body
+    assert "DJANGO_DEBUG: \"False\"" in prod_body
 
 

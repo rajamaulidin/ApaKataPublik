@@ -1,3 +1,4 @@
+import inspect
 import logging
 import re
 import shutil
@@ -5,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -44,7 +46,7 @@ def _update_stage(job: AnalysisJob, status: str, progress_percent: int, **fields
     job.progress_percent = progress_percent
     for name, value in fields.items():
         setattr(job, name, value)
-    job.save(update_fields=["status", "progress_percent", *fields.keys()])
+    job.save(update_fields=["status", "progress_percent", "updated_at", *fields.keys()])
 
 
 def fail_and_refund_job(
@@ -58,7 +60,7 @@ def fail_and_refund_job(
     logger.error("%s %s failed: %s", context_label, job.id, clean_error)
     job.status = AnalysisJob.Status.FAILED
     job.error_message = clean_error
-    job.save(update_fields=["status", "error_message"])
+    job.save(update_fields=["status", "error_message", "updated_at"])
     try:
         refunded = refund_quota_for_job(
             user_id=job.user_id,
@@ -74,7 +76,7 @@ def fail_and_refund_job(
     return refunded
 
 
-@shared_task
+@shared_task(soft_time_limit=1500, time_limit=1620)
 def run_analysis_job(job_id: str) -> str:
     """Execute crawl -> preprocess -> label -> asset generation for an AnalysisJob with auto-refund on failure."""
     job = AnalysisJob.objects.get(pk=job_id)
@@ -85,6 +87,7 @@ def run_analysis_job(job_id: str) -> str:
     ).update(
         status=AnalysisJob.Status.CRAWLING,
         progress_percent=10,
+        updated_at=timezone.now(),
     )
     if updated == 0:
         job.refresh_from_db(fields=["status"])
@@ -99,7 +102,7 @@ def run_analysis_job(job_id: str) -> str:
             pct = min(40, max(10, 10 + int(round(ratio * 30))))
             if pct > job.progress_percent:
                 job.progress_percent = pct
-                job.save(update_fields=["progress_percent"])
+                job.save(update_fields=["progress_percent", "updated_at"])
 
         raw_records = crawl_comments(
             platform=job.platform,
@@ -122,7 +125,20 @@ def run_analysis_job(job_id: str) -> str:
 
         if prep.clean_count > 0:
             _update_stage(job, AnalysisJob.Status.LABELING, 65, **prep_counts)
-            labeled_df, sentiment_summary, avg_confidence = analyze_sentiment(prep.clean_df)
+
+            def _on_label_progress(processed: int, total: int) -> None:
+                ratio = min(processed / max(total, 1), 1.0)
+                pct = min(84, max(65, 65 + int(round(ratio * 19))))
+                if pct >= job.progress_percent + 2 or pct == 84:
+                    job.progress_percent = pct
+                    job.save(update_fields=["progress_percent", "updated_at"])
+
+            if "progress_cb" in inspect.signature(analyze_sentiment).parameters:
+                labeled_df, sentiment_summary, avg_confidence = analyze_sentiment(
+                    prep.clean_df, progress_cb=_on_label_progress
+                )
+            else:
+                labeled_df, sentiment_summary, avg_confidence = analyze_sentiment(prep.clean_df)
             _update_stage(
                 job,
                 AnalysisJob.Status.GENERATING_ASSETS,
@@ -145,6 +161,11 @@ def run_analysis_job(job_id: str) -> str:
             storage_root=Path(settings.PRIVATE_STORAGE_ROOT),
         )
 
+        extra_complete_fields = {}
+        if isinstance(sentiment_summary, dict) and not sentiment_summary.get("top_keywords") and assets.top_keywords:
+            sentiment_summary["top_keywords"] = [[w, c] for w, c in assets.top_keywords]
+            extra_complete_fields["sentiment_summary"] = sentiment_summary
+
         completed_at = timezone.now()
         _update_stage(
             job,
@@ -158,11 +179,41 @@ def run_analysis_job(job_id: str) -> str:
             wordcloud_png_path=assets.wordcloud_png_path,
             completed_at=completed_at,
             assets_expired_at=completed_at + timedelta(days=ASSET_RETENTION_DAYS),
+            **extra_complete_fields,
         )
         return job.status
-    except Exception as exc:
-        fail_and_refund_job(job, exc)
+    except (SoftTimeLimitExceeded, Exception) as exc:
+        if isinstance(exc, SoftTimeLimitExceeded):
+            err = RuntimeError("Proses analisis melebihi batas waktu maksimum. Kuota Anda dikembalikan otomatis.")
+            fail_and_refund_job(job, err)
+        else:
+            fail_and_refund_job(job, exc)
         return job.status
+
+
+@shared_task
+def recover_stale_jobs(stale_minutes: int = 30) -> int:
+    """Fail and auto-refund active jobs that stopped making progress (e.g., worker crash/restart)."""
+    cutoff = timezone.now() - timedelta(minutes=stale_minutes)
+    active_statuses = (
+        AnalysisJob.Status.QUEUED,
+        AnalysisJob.Status.CRAWLING,
+        AnalysisJob.Status.PREPROCESSING,
+        AnalysisJob.Status.LABELING,
+        AnalysisJob.Status.GENERATING_ASSETS,
+    )
+    stale_qs = AnalysisJob.objects.filter(
+        status__in=active_statuses,
+        updated_at__lte=cutoff,
+    )
+    recovered = 0
+    for job in stale_qs:
+        err = RuntimeError(
+            "Proses analisis terhenti karena gangguan worker server. Kuota Anda dikembalikan otomatis."
+        )
+        fail_and_refund_job(job, err, context_label="Stale job recovery")
+        recovered += 1
+    return recovered
 
 
 @shared_task

@@ -554,4 +554,69 @@ def test_analyze_sentiment_caches_default_runner_by_resolved_model_dir(tmp_path,
         nlp._get_default_sentiment_runner.cache_clear()
 
 
+def test_preprocess_strips_emojis_and_separates_glued_punctuation():
+    raw_records = [
+        _make_raw_record("e1", "Tuhan memberkati.🙏🔥❤️ gibran.semangat"),
+        _make_raw_record("e2", "🙏🙏🙏🔥🔥"),
+    ]
+
+    result = preprocess_comments(raw_records)
+
+    assert result.raw_count == 2
+    assert result.empty_removed_count == 1
+    assert result.clean_count == 1
+    row = result.clean_df.iloc[0]
+    assert "🙏" not in row["text_normalized"]
+    assert "🔥" not in row["text_normalized"]
+    assert "gibran. semangat" in row["text_normalized"]
+    tokens = row["tokens_clean"].split()
+    assert "gibran" in tokens
+    assert "semangat" in tokens
+    assert all("🙏" not in tok and "🔥" not in tok for tok in result.wordcloud_tokens)
+
+
+def test_sentiment_model_runner_length_sorted_batching_preserves_order_and_reports_progress():
+    class LengthAwareTokenizer:
+        def __init__(self):
+            self.seen_batches = []
+
+        def __call__(self, texts, padding=True, truncation=True, max_length=256, return_tensors="np"):
+            self.seen_batches.append(list(texts))
+            ids = np.array([[len(t), 1] for t in texts], dtype=np.int64)
+            mask = np.ones_like(ids, dtype=np.int64)
+            return {"input_ids": ids, "attention_mask": mask}
+
+    class LengthEchoSession:
+        def run(self, output_names, feed_dict):
+            lengths = feed_dict["input_ids"][:, 0]
+            logits = []
+            for length in lengths:
+                if length <= 5:
+                    logits.append([4.0, 0.0, 0.0])  # Positif
+                elif length <= 15:
+                    logits.append([0.0, 4.0, 0.0])  # Netral
+                else:
+                    logits.append([0.0, 0.0, 4.0])  # Negatif
+            return [np.array(logits, dtype=np.float32)]
+
+    tokenizer = LengthAwareTokenizer()
+    runner = SentimentModelRunner(session=LengthEchoSession(), tokenizer=tokenizer, batch_size=2)
+
+    texts = [
+        "komentar ini sangat panjang sekali untuk diuji",  # Negatif (len > 15)
+        "oke",                                              # Positif (len <= 5)
+        "biasa saja",                                       # Netral (len <= 15)
+        "bagus",                                            # Positif (len <= 5)
+    ]
+    progress_events = []
+    preds = runner.predict_batch(texts, progress_cb=lambda done, total: progress_events.append((done, total)))
+
+    # Shortest texts batched together before longer texts
+    assert tokenizer.seen_batches[0] == ["oke", "bagus"]
+    assert tokenizer.seen_batches[1] == ["biasa saja", "komentar ini sangat panjang sekali untuk diuji"]
+    # Predictions scattered back to original input order
+    assert [label for label, _ in preds] == ["Negatif", "Positif", "Netral", "Positif"]
+    assert progress_events == [(2, 4), (4, 4)]
+
+
 

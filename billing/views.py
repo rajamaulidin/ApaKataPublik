@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
+from django_ratelimit.decorators import ratelimit
 
 from billing.constants import PACKAGES
 from billing.doku import DokuError, create_checkout_session, settle_webhook_notification, verify_doku_signature
@@ -103,6 +104,7 @@ def pricing(request):
 
 @login_required
 @require_POST
+@ratelimit(key="user", rate="10/m", block=True)
 def checkout_create(request, package_code: str):
     """Create a pending PaymentOrder, request a QRIS checkout session, and redirect."""
     package = PACKAGES.get(package_code)
@@ -140,6 +142,7 @@ def doku_webhook(request):
         raw_body,
         request.path,
         settings.DOKU_SECRET_KEY,
+        expected_client_id=settings.DOKU_CLIENT_ID,
     ):
         return JsonResponse({"error": "Invalid signature"}, status=403)
 

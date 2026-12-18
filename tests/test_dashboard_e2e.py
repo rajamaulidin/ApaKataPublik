@@ -648,3 +648,147 @@ def test_job_detail_safe_source_url_rejects_javascript_uri(client):
     assert safe_resp.context["safe_source_url"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     assert 'href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"' in safe_resp.content.decode("utf-8")
 
+
+@pytest.mark.django_db
+def test_create_job_duplicate_active_job_guard_prevents_double_charge(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    user = _make_user("dup_guard", free_trial_used=True, credit_balance=2)
+    client.force_login(user)
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video Duplikat",
+            error_message=None,
+        ),
+    )
+    dispatched = []
+    monkeypatch.setattr(dashboard_views.run_analysis_job, "delay", lambda jid: dispatched.append(jid))
+
+    resp1 = client.post(
+        "/jobs/create/",
+        {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    resp2 = client.post(
+        "/jobs/create/",
+        {"source_url": "https://youtu.be/dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    assert resp1.status_code == 302
+    assert resp2.status_code == 302
+    assert resp1["Location"] == resp2["Location"]
+
+    assert AnalysisJob.objects.filter(user=user).count() == 1
+    assert len(dispatched) == 1
+    user.refresh_from_db()
+    assert user.credit_balance == 1
+
+
+@pytest.mark.django_db
+def test_create_job_validation_failure_preserves_draft_url_and_sort_order(client):
+    cache.clear()
+    user = _make_user("draft_user")
+    client.force_login(user)
+
+    bad_url = "https://tiktok.com/@sample/video/12345"
+    resp = client.post(
+        "/jobs/create/",
+        {"source_url": bad_url, "sort_order": "RELEVANT"},
+    )
+    assert resp.status_code == 302
+    assert resp["Location"] == "/"
+
+    home_resp = client.get("/")
+    assert home_resp.status_code == 200
+    html = home_resp.content.decode("utf-8")
+    assert bad_url in html
+    assert 'value="RELEVANT" selected' in html
+
+    # Subsequent fresh GET clears the one-shot draft
+    home_again = client.get("/")
+    assert bad_url not in home_again.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+def test_download_asset_supports_inline_for_png_only_and_sets_no_store_headers(client, tmp_path):
+    owner = _make_user("inline_owner")
+    job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Inline Test",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.COMPLETED,
+        progress_percent=100,
+    )
+    job_dir = tmp_path / str(job.id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "raw.csv").write_bytes(b"\xef\xbb\xbfcomment_id,text\n1,ok\n")
+    (job_dir / "chart_distribution.png").write_bytes(b"\x89PNG\r\n\x1a\npng")
+    job.raw_csv_path = f"{job.id}/raw.csv"
+    job.chart_dist_png_path = f"{job.id}/chart_distribution.png"
+    job.save(update_fields=["raw_csv_path", "chart_dist_png_path"])
+
+    client.force_login(owner)
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        png_inline = client.get(f"/jobs/{job.id}/download/chart_dist_png/?inline=1")
+        assert png_inline.status_code == 200
+        assert png_inline["Content-Disposition"].startswith("inline;")
+        assert png_inline["Cache-Control"] == "private, no-store"
+        png_inline.close()
+
+        csv_inline = client.get(f"/jobs/{job.id}/download/raw_csv/?inline=1")
+        assert csv_inline.status_code == 200
+        assert csv_inline["Content-Disposition"].startswith("attachment;")
+        assert csv_inline["Cache-Control"] == "private, no-store"
+        csv_inline.close()
+
+
+@pytest.mark.django_db
+def test_htmx_unauthenticated_request_returns_204_with_hx_redirect(client):
+    resp = client.get("/history/", HTTP_HX_REQUEST="true")
+    assert resp.status_code == 204
+    assert resp["HX-Redirect"].startswith("/accounts/login/")
+
+
+@pytest.mark.django_db
+def test_favicon_login_legal_links_and_history_auto_refresh(client):
+    fav = client.get("/favicon.ico")
+    assert fav.status_code == 200
+    assert "image/svg+xml" in fav["Content-Type"]
+
+    login_resp = client.get("/accounts/login/")
+    assert login_resp.status_code == 200
+    login_html = login_resp.content.decode("utf-8")
+    assert 'href="/terms/"' in login_html
+    assert 'href="/privacy/"' in login_html
+
+    owner = _make_user("hist_refresh")
+    job = AnalysisJob.objects.create(
+        user=owner,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Active Job",
+        quota_source=AnalysisJob.QuotaSource.FREE,
+        max_comments=500,
+        status=AnalysisJob.Status.LABELING,
+        progress_percent=70,
+    )
+    client.force_login(owner)
+    hist_active = client.get("/history/").content.decode("utf-8")
+    assert "every 5s" in hist_active
+
+    job.status = AnalysisJob.Status.COMPLETED
+    job.progress_percent = 100
+    job.save(update_fields=["status", "progress_percent"])
+    hist_done = client.get("/history/").content.decode("utf-8")
+    assert "every 5s" not in hist_done
+

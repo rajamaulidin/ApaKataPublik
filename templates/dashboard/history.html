@@ -58,7 +58,17 @@
   </section>
 
   {% if job_rows %}
-    <section class="card card-elevated" aria-label="Tabel riwayat analisis">
+    <section
+      id="history-section"
+      class="card card-elevated"
+      aria-label="Tabel riwayat analisis"
+      {% if has_active_jobs %}
+        hx-get="{{ request.get_full_path }}"
+        hx-trigger="every 5s"
+        hx-select="#history-section"
+        hx-swap="outerHTML"
+      {% endif %}
+    >
       <div class="table-wrap">
         <table class="history-table">
           <thead>
@@ -87,6 +97,9 @@
                     <span class="status-pill tone-positive">{{ row.stage_label }}</span>
                   {% elif row.job.status == "FAILED" %}
                     <span class="status-pill tone-negative">{{ row.stage_label }}</span>
+                    {% if row.job.refunded_at %}
+                      <div class="text-xs mt-1" style="color: var(--pos-text);">Kuota dikembalikan</div>
+                    {% endif %}
                   {% else %}
                     <span class="status-pill tone-warning">{{ row.stage_label }} ({{ row.job.progress_percent }}%)</span>
                   {% endif %}

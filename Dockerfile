@@ -38,7 +38,11 @@ RUN pip install --no-cache-dir --default-timeout=300 --retries=5 -r requirements
 COPY . /app/
 COPY --from=model-exporter /model_cache /app/model_cache
 
-RUN mkdir -p /app/model_cache /app/private_storage /app/staticfiles
+RUN groupadd -r appuser && useradd -r -g appuser -m appuser \
+    && mkdir -p /app/model_cache /app/private_storage /app/staticfiles \
+    && chown -R appuser:appuser /app/private_storage /app/staticfiles
+
+USER appuser
 
 EXPOSE 8000
 

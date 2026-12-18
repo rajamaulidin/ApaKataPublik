@@ -191,12 +191,13 @@
             type="text"
             inputmode="url"
             class="form-control"
+            value="{{ draft_source_url|default:'' }}"
             required
             placeholder="https://www.youtube.com/watch?v=... atau https://play.google.com/store/apps/details?id=..."
             autocomplete="off"
           />
           <p class="form-help">
-            Format didukung: <code>youtube.com/watch?v=</code>, <code>youtu.be/</code>, <code>youtube.com/shorts/</code>, dan <code>play.google.com/store/apps/details?id=</code>.
+            Format didukung: <code>youtube.com/watch?v=</code>, <code>youtu.be/</code>, <code>youtube.com/shorts/</code>, <code>youtube.com/live/</code>, dan <code>play.google.com/store/apps/details?id=</code>.
           </p>
         </div>
 
@@ -205,8 +206,8 @@
             Urutan Komentar atau Ulasan
           </label>
           <select id="sort_order" name="sort_order" class="form-control">
-            <option value="NEWEST" selected>Terbaru (disarankan untuk tren opini terkini)</option>
-            <option value="RELEVANT">Paling Relevan (komentar atau ulasan teratas)</option>
+            <option value="NEWEST"{% if draft_sort_order != "RELEVANT" %} selected{% endif %}>Terbaru (disarankan untuk tren opini terkini)</option>
+            <option value="RELEVANT"{% if draft_sort_order == "RELEVANT" %} selected{% endif %}>Paling Relevan (komentar atau ulasan teratas)</option>
           </select>
           <p class="form-help">
             Untuk Google Play Store, ulasan diambil dengan setelan Bahasa Indonesia (<code>id</code>). Untuk YouTube, sistem mengambil komentar utama (top-level).
@@ -273,7 +274,7 @@
 
         <div id="validation-result" class="mb-5" aria-live="polite"></div>
 
-        <button type="submit" class="btn-primary w-full cta-single-line">
+        <button type="submit" id="submit-analysis-btn" class="btn-primary w-full cta-single-line">
           Extract Comment &amp; Analysis
         </button>
       </form>
@@ -327,4 +328,35 @@
       </ul>
     </aside>
   </div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script>
+    (function () {
+      var form = document.getElementById("analysis-form");
+      var submitBtn = document.getElementById("submit-analysis-btn");
+      if (!form || !submitBtn) return;
+
+      var defaultLabel = submitBtn.textContent.trim();
+      var submitted = false;
+
+      form.addEventListener("submit", function (evt) {
+        if (submitted) {
+          evt.preventDefault();
+          return;
+        }
+        submitted = true;
+        submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
+        submitBtn.textContent = "Memvalidasi & memulai analisis...";
+      });
+
+      window.addEventListener("pageshow", function () {
+        submitted = false;
+        submitBtn.disabled = false;
+        submitBtn.removeAttribute("aria-busy");
+        submitBtn.textContent = defaultLabel;
+      });
+    })();
+  </script>
 {% endblock %}
