@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from analyzer.formatting import fmt_id_dec as _fmt_dec, fmt_id_int as _fmt_int
 from analyzer.nlp import MODEL_BENCHMARK_METADATA, SENTIMENT_LABELS
 
 PLATFORM_ACADEMIC_DETAILS: dict[str, dict[str, str]] = {
@@ -55,16 +56,6 @@ ACADEMIC_REFERENCES_APA7: tuple[str, ...] = (
         "Hugging Face. https://huggingface.co/w11wo/indonesian-roberta-base-sentiment-classifier"
     ),
 )
-
-
-def _fmt_int(value: int | None) -> str:
-    return f"{int(value or 0):,}".replace(",", ".")
-
-
-def _fmt_dec(value: float | int | None, places: int = 2) -> str:
-    if value is None:
-        return "-"
-    return f"{float(value):.{places}f}".replace(".", ",")
 
 
 def _resolve_platform_meta(platform: str) -> dict[str, str]:

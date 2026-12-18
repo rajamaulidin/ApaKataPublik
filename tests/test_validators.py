@@ -190,8 +190,8 @@ def test_youtube_probe_valid_video_via_injected_client_and_settings_build(monkey
     monkeypatch.setattr(settings, "YOUTUBE_API_KEY", "test-yt-key")
     build_calls = []
 
-    def fake_build(service_name, version, developerKey=None, **kwargs):
-        build_calls.append((service_name, version, developerKey))
+    def fake_build(service_name, version, developerKey=None, http=None, **kwargs):
+        build_calls.append((service_name, version, developerKey, getattr(http, "timeout", None)))
         return yt
 
     monkeypatch.setattr(googleapiclient.discovery, "build", fake_build)
@@ -199,7 +199,8 @@ def test_youtube_probe_valid_video_via_injected_client_and_settings_build(monkey
 
     assert built_result.valid is True
     assert built_result.title == "Ulasan Publik RI"
-    assert build_calls == [("youtube", "v3", "test-yt-key")]
+    assert built_result.normalized_url == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    assert build_calls == [("youtube", "v3", "test-yt-key", 10)]
 
 
 def test_playstore_probe_not_found(monkeypatch):

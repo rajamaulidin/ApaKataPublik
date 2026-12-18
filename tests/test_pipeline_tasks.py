@@ -767,4 +767,34 @@ def test_recover_stale_jobs_fails_and_refunds_only_stale_active_jobs():
     user.refresh_from_db()
     assert user.credit_balance == 1
 
+    # Queued job waiting 45m stays QUEUED (grace is 90m); queued job at 95m recovers
+    q_recent = AnalysisJob.objects.create(
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Queued 45m",
+        quota_source=AnalysisJob.QuotaSource.ADMIN,
+        max_comments=5000,
+        status=AnalysisJob.Status.QUEUED,
+    )
+    q_old = AnalysisJob.objects.create(
+        user=user,
+        platform=AnalysisJob.Platform.YOUTUBE,
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        source_id="dQw4w9WgXcQ",
+        source_title="Queued 95m",
+        quota_source=AnalysisJob.QuotaSource.ADMIN,
+        max_comments=5000,
+        status=AnalysisJob.Status.QUEUED,
+    )
+    AnalysisJob.objects.filter(pk=q_recent.pk).update(updated_at=timezone.now() - timedelta(minutes=45))
+    AnalysisJob.objects.filter(pk=q_old.pk).update(updated_at=timezone.now() - timedelta(minutes=95))
+
+    assert recover_stale_jobs(stale_minutes=30, queued_stale_minutes=90) == 1
+    q_recent.refresh_from_db()
+    q_old.refresh_from_db()
+    assert q_recent.status == AnalysisJob.Status.QUEUED
+    assert q_old.status == AnalysisJob.Status.FAILED
+
 

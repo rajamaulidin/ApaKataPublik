@@ -89,19 +89,6 @@ def build_conversion_analytics() -> dict:
         elif category == "SUBSCRIPTION":
             first_legacy_sub_users += 1
 
-    # Also compute unique buyers by category across all paid users (and trial users)
-    single_buyer_ids = set()
-    bundle_buyer_ids = set()
-    legacy_sub_buyer_ids = set()
-    for code, buyers in package_buyer_ids.items():
-        cat = PACKAGES.get(code, {}).get("category")
-        if cat == "SINGLE":
-            single_buyer_ids |= buyers
-        elif cat == "BUNDLE":
-            bundle_buyer_ids |= buyers
-        elif cat == "SUBSCRIPTION":
-            legacy_sub_buyer_ids |= buyers
-
     # Package-by-package rows: always show storefront packages, plus legacy packages only if used
     ordered_codes = list(STOREFRONT_PACKAGE_CODES)
     for code in package_order_counts:
@@ -143,10 +130,6 @@ def build_conversion_analytics() -> dict:
         "first_bundle_pct_of_trial": _pct(first_bundle_users, trial_used_users),
         "first_bundle_pct_of_converted": _pct(first_bundle_users, trial_to_paid_users),
         "first_legacy_sub_users": first_legacy_sub_users,
-        "first_legacy_sub_pct_of_trial": _pct(first_legacy_sub_users, trial_used_users),
-        "single_buyers": len(single_buyer_ids),
-        "bundle_buyers": len(bundle_buyer_ids),
-        "legacy_sub_buyers": len(legacy_sub_buyer_ids),
         "package_rows": package_rows,
         "status_counts": status_counts,
         "gross_revenue_idr": gross_revenue_idr,

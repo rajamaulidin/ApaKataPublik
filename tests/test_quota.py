@@ -307,10 +307,8 @@ def test_refund_quota_for_job_is_idempotent_across_sources():
         subscription_expires_at=timezone.now() + timedelta(days=5),
     )
     sub_job_id = uuid.uuid4()
-    assert refund_quota_for_job(sub_user.id, "SUBSCRIPTION", sub_job_id) is True
     assert refund_quota_for_job(sub_user.id, "SUBSCRIPTION", sub_job_id) is False
-    sub_ledger = CreditLedger.objects.get(user=sub_user, job_id=sub_job_id, reason="REFUND")
-    assert sub_ledger.delta == 0
+    assert not CreditLedger.objects.filter(user=sub_user, job_id=sub_job_id, reason="REFUND").exists()
 
 
 @pytest.mark.django_db

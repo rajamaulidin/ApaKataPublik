@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 import googleapiclient.discovery
 import google_play_scraper
+import httplib2
 from django.conf import settings
 
 _YOUTUBE_SORT_MAP = {
@@ -79,6 +80,7 @@ def crawl_youtube_comments(
         "youtube",
         "v3",
         developerKey=settings.YOUTUBE_API_KEY,
+        http=httplib2.Http(timeout=20),
     )
     order = _YOUTUBE_SORT_MAP[normalized_sort]
 

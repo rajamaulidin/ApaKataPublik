@@ -98,7 +98,7 @@ def refund_quota_for_job(user_id: int, quota_source: str, job_id: uuid.UUID | st
         raise QuotaError(f"Sumber kuota tidak valid: {quota_source}")
     if job_id is None:
         raise ValueError("job_id is required for idempotent quota refund")
-    if quota_source == "ADMIN":
+    if quota_source in ("ADMIN", "SUBSCRIPTION"):
         return False
 
     normalized_job_id = _normalize_job_id(job_id)

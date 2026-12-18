@@ -1,10 +1,11 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 from urllib.parse import parse_qs, urlparse
 
 import googleapiclient.discovery
 import google_play_scraper
+import httplib2
 from django.conf import settings
 from google_play_scraper.exceptions import GooglePlayScraperException, NotFoundError
 from googleapiclient.errors import HttpError
@@ -35,6 +36,7 @@ class TargetProbeResult:
     source_id: str | None
     title: str
     error_message: str | None
+    normalized_url: str = field(default="", compare=False)
 
 
 def _extract_youtube_video_id(hostname: str, parsed) -> str:
@@ -173,12 +175,13 @@ def _youtube_http_error_result(video_id: str, exc: HttpError, title: str = "") -
     )
 
 
-def _probe_youtube(video_id: str, youtube_client=None) -> TargetProbeResult:
+def _probe_youtube(video_id: str, youtube_client=None, normalized_url: str = "") -> TargetProbeResult:
     try:
         client = youtube_client or googleapiclient.discovery.build(
             "youtube",
             "v3",
             developerKey=settings.YOUTUBE_API_KEY,
+            http=httplib2.Http(timeout=10),
         )
         video_response = (
             client.videos()
@@ -208,7 +211,6 @@ def _probe_youtube(video_id: str, youtube_client=None) -> TargetProbeResult:
 
     item = items[0]
     title = (item.get("snippet") or {}).get("title") or ""
-    comment_count_raw = (item.get("statistics") or {}).get("commentCount")
 
     try:
         comment_response = (
@@ -243,10 +245,11 @@ def _probe_youtube(video_id: str, youtube_client=None) -> TargetProbeResult:
         source_id=video_id,
         title=title,
         error_message=None,
+        normalized_url=normalized_url,
     )
 
 
-def _probe_playstore(app_id: str, sort_order: str) -> TargetProbeResult:
+def _probe_playstore(app_id: str, sort_order: str, normalized_url: str = "") -> TargetProbeResult:
     sort_enum = _PLAYSTORE_SORT_MAP[sort_order]
 
     try:
@@ -320,6 +323,7 @@ def _probe_playstore(app_id: str, sort_order: str) -> TargetProbeResult:
         source_id=app_id,
         title=title,
         error_message=None,
+        normalized_url=normalized_url,
     )
 
 
@@ -351,5 +355,9 @@ def probe_target_availability(
         )
 
     if parsed.platform == "YOUTUBE":
-        return _probe_youtube(parsed.source_id, youtube_client=youtube_client)
-    return _probe_playstore(parsed.source_id, normalized_sort)
+        return _probe_youtube(
+            parsed.source_id,
+            youtube_client=youtube_client,
+            normalized_url=parsed.normalized_url,
+        )
+    return _probe_playstore(parsed.source_id, normalized_sort, normalized_url=parsed.normalized_url)

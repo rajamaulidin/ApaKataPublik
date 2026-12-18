@@ -54,8 +54,6 @@ MODEL_BENCHMARK_METADATA: dict = {
     "f1_macro": 91.02,
     "eval_accuracy": 94.36,
     "eval_f1_macro": 92.42,
-    "precision_macro": None,
-    "recall_macro": None,
     "notes": (
         "Skor benchmark berasal dari evaluasi resmi model pada dataset acuan IndoNLU SmSA. "
         "Karena komentar baru tidak memiliki label ground truth, keandalan prediksi pada data baru "
@@ -304,6 +302,7 @@ class SentimentModelRunner:
                     sess_options = ort.SessionOptions()
                     sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
                     sess_options.inter_op_num_threads = 1
+                    sess_options.intra_op_num_threads = 1
 
                 if sess_options is not None and "sess_options" in inspect.signature(ort.InferenceSession).parameters:
                     self.session = ort.InferenceSession(

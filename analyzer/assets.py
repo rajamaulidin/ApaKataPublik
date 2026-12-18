@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from wordcloud import WordCloud
 
+from analyzer.formatting import fmt_id_dec as _fmt_id_dec, fmt_id_int as _fmt_id_int
 from analyzer.nlp import (
     CLEAN_COLUMNS,
     LABELED_COLUMNS,
@@ -38,14 +39,6 @@ _CSV_TEXT_COLUMNS = frozenset(
     {"comment_id", "author", "text", "text_raw", "text_normalized", "tokens_clean"}
 )
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-
-
-def _fmt_id_int(value: int) -> str:
-    return f"{int(value):,}".replace(",", ".")
-
-
-def _fmt_id_dec(value: float, places: int = 2) -> str:
-    return f"{float(value):.{places}f}".replace(".", ",")
 
 
 def _sanitize_csv_cell(value: object) -> object:

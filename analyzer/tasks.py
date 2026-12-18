@@ -8,6 +8,8 @@ from pathlib import Path
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from analyzer.assets import generate_job_assets
@@ -199,27 +201,40 @@ def run_analysis_job(job_id: str) -> str:
 
 
 @shared_task
-def recover_stale_jobs(stale_minutes: int = 30) -> int:
-    """Fail and auto-refund active jobs that stopped making progress (e.g., worker crash/restart)."""
-    cutoff = timezone.now() - timedelta(minutes=stale_minutes)
-    active_statuses = (
-        AnalysisJob.Status.QUEUED,
+def recover_stale_jobs(stale_minutes: int = 30, queued_stale_minutes: int = 90) -> int:
+    """Atomically fail and auto-refund active jobs that stopped making progress without clobbering finished jobs."""
+    now = timezone.now()
+    running_cutoff = now - timedelta(minutes=stale_minutes)
+    queued_cutoff = now - timedelta(minutes=queued_stale_minutes)
+    running_statuses = (
         AnalysisJob.Status.CRAWLING,
         AnalysisJob.Status.PREPROCESSING,
         AnalysisJob.Status.LABELING,
         AnalysisJob.Status.GENERATING_ASSETS,
     )
-    stale_qs = AnalysisJob.objects.filter(
-        status__in=active_statuses,
-        updated_at__lte=cutoff,
+    stale_filter = (
+        Q(status__in=running_statuses, updated_at__lte=running_cutoff)
+        | Q(status=AnalysisJob.Status.QUEUED, updated_at__lte=queued_cutoff)
+    )
+    candidate_ids = list(
+        AnalysisJob.objects.filter(stale_filter).values_list("id", flat=True)
     )
     recovered = 0
-    for job in stale_qs:
-        err = RuntimeError(
-            "Proses analisis terhenti karena gangguan worker server. Kuota Anda dikembalikan otomatis."
-        )
-        fail_and_refund_job(job, err, context_label="Stale job recovery")
-        recovered += 1
+    for job_id in candidate_ids:
+        with transaction.atomic():
+            job = (
+                AnalysisJob.objects.select_for_update(skip_locked=True)
+                .filter(pk=job_id)
+                .filter(stale_filter)
+                .first()
+            )
+            if job is None:
+                continue
+            err = RuntimeError(
+                "Proses analisis terhenti karena gangguan worker server. Kuota Anda dikembalikan otomatis."
+            )
+            fail_and_refund_job(job, err, context_label="Stale job recovery")
+            recovered += 1
     return recovered
 
 
@@ -228,10 +243,17 @@ def cleanup_expired_assets() -> int:
     """Delete on-disk job asset folders past 30-day retention while preserving DB metadata."""
     now = timezone.now()
     storage_root = Path(settings.PRIVATE_STORAGE_ROOT)
+    has_assets_filter = (
+        ~Q(raw_csv_path="")
+        | Q(clean_csv_path__isnull=False)
+        | Q(labeled_csv_path__isnull=False)
+        | Q(chart_dist_png_path__isnull=False)
+        | Q(wordcloud_png_path__isnull=False)
+    )
     expired_jobs = AnalysisJob.objects.filter(
         assets_expired_at__isnull=False,
         assets_expired_at__lte=now,
-    )
+    ).filter(has_assets_filter)
 
     cleaned_count = 0
     for job in expired_jobs:

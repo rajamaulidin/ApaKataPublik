@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
 
+from analyzer.formatting import fmt_id_dec as _format_id_decimal, fmt_id_int as _format_id_int
 from analyzer.models import AnalysisJob
 from analyzer.nlp import MODEL_BENCHMARK_METADATA, SENTIMENT_LABELS
 from analyzer.tasks import fail_and_refund_job, run_analysis_job
@@ -62,18 +63,6 @@ ASSET_FIELD_MAP = {
     "chart_dist_png": ("chart_dist_png_path", "image/png"),
     "wordcloud_png": ("wordcloud_png_path", "image/png"),
 }
-
-
-def _format_id_decimal(value: float | int | None, places: int = 2) -> str:
-    if value is None:
-        return "-"
-    return f"{float(value):.{places}f}".replace(".", ",")
-
-
-def _format_id_int(value: int | None) -> str:
-    if value is None:
-        return "0"
-    return f"{int(value):,}".replace(",", ".")
 
 
 def _build_job_status_context(job: AnalysisJob) -> dict:
@@ -226,13 +215,15 @@ def create_job(request):
         )
         return redirect("dashboard:home")
 
-    try:
-        normalized_url = parse_target_url(source_url).normalized_url
-    except ValueError as exc:
-        request.session["draft_source_url"] = source_url[:500]
-        request.session["draft_sort_order"] = sort_order if sort_order in ("NEWEST", "RELEVANT") else "NEWEST"
-        messages.error(request, str(exc))
-        return redirect("dashboard:home")
+    normalized_url = probe.normalized_url
+    if not normalized_url:
+        try:
+            normalized_url = parse_target_url(source_url).normalized_url
+        except ValueError as exc:
+            request.session["draft_source_url"] = source_url[:500]
+            request.session["draft_sort_order"] = sort_order if sort_order in ("NEWEST", "RELEVANT") else "NEWEST"
+            messages.error(request, str(exc))
+            return redirect("dashboard:home")
 
     job_id = uuid.uuid4()
     try:
@@ -313,7 +304,6 @@ def job_detail(request, job_id):
     benchmark_f1 = benchmark.get("f1_macro", MODEL_BENCHMARK_METADATA["f1_macro"])
     benchmark_dataset = benchmark.get("dataset", MODEL_BENCHMARK_METADATA["dataset"])
     benchmark_model = benchmark.get("model_name", MODEL_BENCHMARK_METADATA["model_name"])
-    benchmark_notes = benchmark.get("notes", MODEL_BENCHMARK_METADATA["notes"])
 
     high_conf_ratio = summary.get("high_confidence_ratio")
     top_keywords_raw = summary.get("top_keywords") or []
@@ -424,7 +414,6 @@ def job_detail(request, job_id):
             "benchmark_dataset": benchmark_dataset,
             "benchmark_accuracy_display": f"{_format_id_decimal(benchmark_accuracy)}%",
             "benchmark_f1_display": f"{_format_id_decimal(benchmark_f1)}%",
-            "benchmark_notes": benchmark_notes,
             "avg_confidence_score_display": _format_id_decimal(job.avg_confidence, places=4) if job.avg_confidence is not None else "-",
             "avg_confidence_pct_display": f"{_format_id_decimal(job.avg_confidence * 100)}%" if job.avg_confidence is not None else "-",
             "high_confidence_ratio_display": f"{_format_id_decimal(high_conf_ratio)}%" if high_conf_ratio is not None else "-",

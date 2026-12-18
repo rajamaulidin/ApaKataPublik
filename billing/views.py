@@ -15,15 +15,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django_ratelimit.decorators import ratelimit
 
+from analyzer.formatting import fmt_id_dec as _fmt_id_dec, fmt_id_int as _format_idr
 from billing.analytics import build_conversion_analytics
 from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
 from billing.doku import DokuError, create_checkout_session, settle_webhook_notification, verify_doku_signature
 from billing.models import PaymentOrder
 from billing.quota import get_available_quota_options
-
-
-def _format_idr(value: int) -> str:
-    return f"{value:,}".replace(",", ".")
 
 
 _PACKAGE_DISPLAY_META = {
@@ -271,7 +268,7 @@ def doku_webhook(request):
 
 
 def _format_id_pct(value: float) -> str:
-    return f"{float(value):.2f}%".replace(".", ",")
+    return f"{_fmt_id_dec(value, places=2)}%"
 
 
 @staff_member_required(login_url="/admin/login/")

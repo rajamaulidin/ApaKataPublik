@@ -117,7 +117,11 @@ def test_youtube_crawler_relevant_order_and_default_client_from_settings(monkeyp
         max_comments=10,
     )
 
-    build_mock.assert_called_once_with("youtube", "v3", developerKey="yt-crawler-key")
+    build_mock.assert_called_once()
+    call_args, call_kwargs = build_mock.call_args
+    assert call_args == ("youtube", "v3")
+    assert call_kwargs["developerKey"] == "yt-crawler-key"
+    assert call_kwargs["http"].timeout == 20
     call_kwargs = client.commentThreads.return_value.list.call_args.kwargs
     assert call_kwargs["order"] == "relevance"
     assert call_kwargs["part"] == "snippet"
