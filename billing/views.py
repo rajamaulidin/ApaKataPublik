@@ -27,7 +27,7 @@ def _format_idr(value: int) -> str:
 _PACKAGE_DISPLAY_META = {
     "CREDIT_1": {
         "unit": "/ sekali pakai",
-        "cta": "Beli 1x Kredit via QRIS",
+        "cta": "Berlangganan",
         "featured": False,
         "badge": "",
         "bullets": [
@@ -39,7 +39,7 @@ _PACKAGE_DISPLAY_META = {
     },
     "WEEKLY": {
         "unit": "/ 7 hari",
-        "cta": "Pilih Mingguan via QRIS",
+        "cta": "Berlangganan",
         "featured": False,
         "badge": "",
         "bullets": [
@@ -51,7 +51,7 @@ _PACKAGE_DISPLAY_META = {
     },
     "MONTHLY": {
         "unit": "/ 30 hari",
-        "cta": "Pilih Bulanan via QRIS",
+        "cta": "Berlangganan",
         "featured": True,
         "badge": "Paling Hemat",
         "bullets": [
