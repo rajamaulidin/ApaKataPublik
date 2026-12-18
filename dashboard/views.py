@@ -17,7 +17,9 @@ from analyzer.models import AnalysisJob
 from analyzer.nlp import MODEL_BENCHMARK_METADATA, SENTIMENT_LABELS
 from analyzer.tasks import fail_and_refund_job, run_analysis_job
 from analyzer.validators import parse_target_url, probe_target_availability
+from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
 from billing.quota import QuotaError, get_available_quota_options, reserve_quota_for_job
+from billing.views import _PACKAGE_DISPLAY_META, _format_idr
 
 ACTIVE_JOB_STATUSES = frozenset(
     {
@@ -48,6 +50,7 @@ QUOTA_SOURCE_LABELS = {
     AnalysisJob.QuotaSource.FREE: "1x Percobaan Gratis",
     AnalysisJob.QuotaSource.CREDIT: "Saldo Kredit",
     AnalysisJob.QuotaSource.SUBSCRIPTION: "Langganan Aktif",
+    AnalysisJob.QuotaSource.ADMIN: "Admin Unlimited",
 }
 
 ASSET_FIELD_MAP = {
@@ -141,10 +144,29 @@ def ratelimited_view(request, exception=None):
     )
 
 
-@login_required
 @require_GET
 def home(request):
-    """Render the main analysis workspace with URL validation and guided output preview."""
+    """Render public landing page for guests or the analysis studio for logged-in users."""
+    if not request.user.is_authenticated:
+        landing_packages = []
+        for code in STOREFRONT_PACKAGE_CODES:
+            pkg = PACKAGES[code]
+            meta = _PACKAGE_DISPLAY_META[code]
+            landing_packages.append(
+                {
+                    **pkg,
+                    **meta,
+                    "price_display": _format_idr(pkg["amount_idr"]),
+                }
+            )
+        return render(
+            request,
+            "dashboard/landing.html",
+            {
+                "packages": landing_packages,
+            },
+        )
+
     quota = get_available_quota_options(request.user)
     draft_source_url = request.session.pop("draft_source_url", "")
     draft_sort_order = request.session.pop("draft_sort_order", "NEWEST")

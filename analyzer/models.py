@@ -19,6 +19,7 @@ class AnalysisJob(models.Model):
         FREE = "FREE", "Free Trial"
         CREDIT = "CREDIT", "Credit"
         SUBSCRIPTION = "SUBSCRIPTION", "Subscription"
+        ADMIN = "ADMIN", "Admin Unlimited"
 
     class Status(models.TextChoices):
         QUEUED = "QUEUED", "Queued"

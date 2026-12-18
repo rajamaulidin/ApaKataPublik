@@ -157,11 +157,7 @@
         <div>
           <p class="m-0 text-sm font-bold">Kuota Analisis Anda Saat Ini Habis</p>
           <p class="mt-1 mb-0 text-sm">
-            {% if quota.has_subscription %}
-              Batas harian langganan ({{ quota.subscription_daily_limit }} analisis/hari) sudah tercapai dan akan direset pukul 00:00 WIB.
-            {% else %}
-              Percobaan gratis telah digunakan dan saldo kredit Anda 0. Isi ulang kredit atau aktifkan langganan melalui halaman Langganan.
-            {% endif %}
+            Percobaan gratis telah digunakan dan saldo kredit Anda 0. Isi ulang paket kredit tanpa batas waktu melalui halaman Langganan.
           </p>
         </div>
         <a href="{% url 'billing:pricing' %}" class="btn-primary">Buka Halaman Langganan</a>
@@ -238,8 +234,10 @@
           <div class="mb-5 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
             <p class="m-0 text-sm" style="color: var(--text-secondary);">
               <strong style="color: var(--text-primary);">Kuota aktif:</strong>
-              {% if quota.has_subscription %}
-                Langganan Aktif (maks 5.000 komentar, {{ quota.subscription_daily_used }}/{{ quota.subscription_daily_limit }} terpakai hari ini).
+              {% if quota.is_unlimited %}
+                Admin / Super Admin Unlimited (maks 5.000 komentar per analisis, tanpa potong kredit).
+              {% elif quota.has_subscription %}
+                Langganan Aktif (maks 5.000 komentar per analisis).
               {% elif quota.has_free_trial %}
                 1x Percobaan Gratis (maks 500 komentar).
               {% elif quota.credit_balance > 0 %}

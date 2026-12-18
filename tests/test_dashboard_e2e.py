@@ -18,8 +18,19 @@ def _make_user(username: str, **kwargs):
 
 
 @pytest.mark.django_db
-def test_unauthenticated_redirects_to_google_login(client):
-    for path in ("/", "/history/", "/jobs/create/"):
+def test_unauthenticated_sees_public_landing_and_protected_routes_redirect(client):
+    landing_resp = client.get("/")
+    assert landing_resp.status_code == 200
+    landing_html = landing_resp.content.decode("utf-8")
+    assert "ApaKataPublik" in landing_html
+    assert "Coba 1x Gratis dengan Google" in landing_html
+    assert "Paket Riset" in landing_html
+    assert "Paket Pro" in landing_html
+    assert "QRIS" in landing_html
+    assert "doku" not in landing_html.lower()
+    assert "harga" not in landing_html.lower()
+
+    for path in ("/history/", "/jobs/create/", "/langganan/"):
         resp = client.get(path)
         assert resp.status_code == 302
         assert "/accounts/login/" in resp["Location"]
@@ -800,4 +811,44 @@ def test_favicon_login_legal_links_and_history_auto_refresh(client):
     job.save(update_fields=["status", "progress_percent"])
     hist_done = client.get("/history/").content.decode("utf-8")
     assert "every 5s" not in hist_done
+
+
+@pytest.mark.django_db
+def test_admin_and_superadmin_get_unlimited_quota_in_ui_and_job_creation(client, monkeypatch):
+    cache.clear()
+    from dashboard import views as dashboard_views
+
+    admin = _make_user("super_ui", is_staff=True, is_superuser=True, free_trial_used=True, credit_balance=0)
+    client.force_login(admin)
+
+    home_html = client.get("/").content.decode("utf-8")
+    assert "Admin Unlimited" in home_html
+    assert "Kuota Analisis Anda Saat Ini Habis" not in home_html
+
+    monkeypatch.setattr(
+        dashboard_views,
+        "probe_target_availability",
+        lambda url, sort_order="NEWEST": TargetProbeResult(
+            valid=True,
+            platform="YOUTUBE",
+            source_id="dQw4w9WgXcQ",
+            title="Video Admin",
+            error_message=None,
+        ),
+    )
+    dispatched = []
+    monkeypatch.setattr(dashboard_views.run_analysis_job, "delay", lambda jid: dispatched.append(jid))
+
+    resp = client.post(
+        "/jobs/create/",
+        {"source_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "sort_order": "NEWEST"},
+    )
+    assert resp.status_code == 302
+    job = AnalysisJob.objects.get(user=admin)
+    assert job.quota_source == AnalysisJob.QuotaSource.ADMIN
+    assert job.max_comments == 5000
+    assert dispatched == [str(job.id)]
+
+    admin.refresh_from_db()
+    assert admin.credit_balance == 0
 

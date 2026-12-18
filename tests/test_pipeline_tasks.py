@@ -339,53 +339,39 @@ def test_run_analysis_job_system_failure_triggers_auto_refund(tmp_path, monkeypa
 
 
 @pytest.mark.django_db
-def test_subscription_daily_count_ignores_failed_jobs():
+def test_no_daily_limit_for_credits_subscriptions_or_admins():
     from analyzer.models import AnalysisJob
-    from billing.quota import QuotaError, get_today_subscription_job_count, reserve_quota_for_job
+    from billing.quota import reserve_quota_for_job
 
-    user = get_user_model().objects.create_user(
-        username="sub_daily_user",
-        email="sub_daily@example.com",
+    sub_user = get_user_model().objects.create_user(
+        username="sub_no_daily_limit",
+        email="sub_nodaily@example.com",
         subscription_plan="MONTHLY",
         subscription_expires_at=timezone.now() + timedelta(days=10),
     )
-
-    def _create_job(status: str, quota_source: str = "SUBSCRIPTION") -> AnalysisJob:
-        return AnalysisJob.objects.create(
-            user=user,
+    for _ in range(6):
+        AnalysisJob.objects.create(
+            user=sub_user,
             platform=AnalysisJob.Platform.YOUTUBE,
             source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             source_id="dQw4w9WgXcQ",
             source_title="Sub Job",
-            quota_source=quota_source,
+            quota_source=AnalysisJob.QuotaSource.SUBSCRIPTION,
             max_comments=5000,
-            status=status,
+            status=AnalysisJob.Status.COMPLETED,
         )
 
-    # 4 non-failed + 2 failed today, plus non-subscription & yesterday jobs that must not count
-    for status in (
-        AnalysisJob.Status.COMPLETED,
-        AnalysisJob.Status.QUEUED,
-        AnalysisJob.Status.CRAWLING,
-        AnalysisJob.Status.PREPROCESSING,
-    ):
-        _create_job(status)
-    _create_job(AnalysisJob.Status.FAILED)
-    _create_job(AnalysisJob.Status.FAILED)
-    _create_job(AnalysisJob.Status.COMPLETED, quota_source=AnalysisJob.QuotaSource.CREDIT)
-    yesterday_job = _create_job(AnalysisJob.Status.COMPLETED)
-    AnalysisJob.objects.filter(pk=yesterday_job.pk).update(
-        created_at=timezone.now() - timedelta(days=2)
+    assert reserve_quota_for_job(sub_user.id) == ("SUBSCRIPTION", 5000)
+
+    admin_user = get_user_model().objects.create_user(
+        username="super_admin_unlim",
+        email="super_admin_unlim@example.com",
+        is_staff=True,
+        is_superuser=True,
+        free_trial_used=True,
+        credit_balance=0,
     )
-
-    assert get_today_subscription_job_count(user) == 4
-    assert reserve_quota_for_job(user.id) == ("SUBSCRIPTION", 5000)
-
-    # Add 5th non-failed job today and verify daily limit blocks further reservations
-    _create_job(AnalysisJob.Status.COMPLETED)
-    assert get_today_subscription_job_count(user) == 5
-    with pytest.raises(QuotaError):
-        reserve_quota_for_job(user.id)
+    assert reserve_quota_for_job(admin_user.id) == ("ADMIN", 5000)
 
 
 @pytest.mark.django_db

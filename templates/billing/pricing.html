@@ -180,9 +180,10 @@
     <div>
       <p class="status-title">Status Kuota Akun Anda ({{ request.user.email|default:request.user.username }})</p>
       <p class="status-detail">
-        {% if quota.has_subscription %}
-          Langganan aktif hingga {{ request.user.subscription_expires_at|date:"d M Y H:i" }} WIB
-          ({{ quota.subscription_daily_used }} dari {{ quota.subscription_daily_limit }} analisis hari ini).
+        {% if quota.is_unlimited %}
+          Akses Admin / Super Admin: <strong>Kredit Unlimited</strong> (maks 5.000 komentar per analisis).
+        {% elif quota.has_subscription %}
+          Langganan aktif hingga {{ request.user.subscription_expires_at|date:"d M Y H:i" }} WIB.
         {% else %}
           Saldo kredit: <strong>{{ quota.credit_balance }} kredit</strong> &middot;
           Percobaan gratis: <strong>{% if quota.has_free_trial %}Tersedia (maks 500 komentar){% else %}Sudah digunakan{% endif %}</strong>.

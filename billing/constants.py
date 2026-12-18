@@ -1,4 +1,3 @@
-SUBSCRIPTION_DAILY_LIMIT = 5
 PAYMENT_DUE_MINUTES = 30
 PAYMENT_EXPIRE_GRACE_MINUTES = 5
 
@@ -6,6 +5,7 @@ QUOTA_CAPS = {
     "FREE": 500,
     "CREDIT": 5000,
     "SUBSCRIPTION": 5000,
+    "ADMIN": 5000,
 }
 
 STOREFRONT_PACKAGE_CODES = ("CREDIT_1", "RISET_5", "PRO_20")
@@ -18,7 +18,6 @@ PACKAGES = {
         "credits": 1,
         "duration_days": 0,
         "max_comments": 5000,
-        "daily_limit": None,
         "category": "SINGLE",
     },
     "RISET_5": {
@@ -28,7 +27,6 @@ PACKAGES = {
         "credits": 5,
         "duration_days": 0,
         "max_comments": 5000,
-        "daily_limit": None,
         "category": "BUNDLE",
     },
     "PRO_20": {
@@ -38,7 +36,6 @@ PACKAGES = {
         "credits": 20,
         "duration_days": 0,
         "max_comments": 5000,
-        "daily_limit": None,
         "category": "BUNDLE",
     },
     # Legacy time-based plans kept strictly for historical orders & in-flight webhook compatibility
@@ -49,7 +46,6 @@ PACKAGES = {
         "credits": 0,
         "duration_days": 7,
         "max_comments": 5000,
-        "daily_limit": SUBSCRIPTION_DAILY_LIMIT,
         "category": "SUBSCRIPTION",
     },
     "MONTHLY": {
@@ -59,7 +55,6 @@ PACKAGES = {
         "credits": 0,
         "duration_days": 30,
         "max_comments": 5000,
-        "daily_limit": SUBSCRIPTION_DAILY_LIMIT,
         "category": "SUBSCRIPTION",
     },
 }

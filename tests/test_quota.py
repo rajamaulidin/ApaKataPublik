@@ -11,10 +11,9 @@ from django.utils import timezone
 
 @pytest.mark.django_db
 def test_billing_constants_match_spec():
-    from billing.constants import PACKAGES, QUOTA_CAPS, STOREFRONT_PACKAGE_CODES, SUBSCRIPTION_DAILY_LIMIT
+    from billing.constants import PACKAGES, QUOTA_CAPS, STOREFRONT_PACKAGE_CODES
 
-    assert QUOTA_CAPS == {"FREE": 500, "CREDIT": 5000, "SUBSCRIPTION": 5000}
-    assert SUBSCRIPTION_DAILY_LIMIT == 5
+    assert QUOTA_CAPS == {"FREE": 500, "CREDIT": 5000, "SUBSCRIPTION": 5000, "ADMIN": 5000}
     assert STOREFRONT_PACKAGE_CODES == ("CREDIT_1", "RISET_5", "PRO_20")
     assert {"CREDIT_1", "RISET_5", "PRO_20", "WEEKLY", "MONTHLY"}.issubset(set(PACKAGES.keys()))
 
@@ -23,21 +22,18 @@ def test_billing_constants_match_spec():
     assert PACKAGES["CREDIT_1"]["credits"] == 1
     assert PACKAGES["CREDIT_1"]["duration_days"] == 0
     assert PACKAGES["CREDIT_1"]["max_comments"] == 5000
-    assert PACKAGES["CREDIT_1"]["daily_limit"] is None
 
     assert PACKAGES["RISET_5"]["code"] == "RISET_5"
     assert PACKAGES["RISET_5"]["amount_idr"] == 20000
     assert PACKAGES["RISET_5"]["credits"] == 5
     assert PACKAGES["RISET_5"]["duration_days"] == 0
     assert PACKAGES["RISET_5"]["max_comments"] == 5000
-    assert PACKAGES["RISET_5"]["daily_limit"] is None
 
     assert PACKAGES["PRO_20"]["code"] == "PRO_20"
     assert PACKAGES["PRO_20"]["amount_idr"] == 60000
     assert PACKAGES["PRO_20"]["credits"] == 20
     assert PACKAGES["PRO_20"]["duration_days"] == 0
     assert PACKAGES["PRO_20"]["max_comments"] == 5000
-    assert PACKAGES["PRO_20"]["daily_limit"] is None
 
 
 @pytest.mark.django_db
@@ -49,9 +45,8 @@ def test_reserve_free_trial_only_sets_free_trial_used():
 
     options_before = get_available_quota_options(user)
     assert options_before == {
+        "is_unlimited": False,
         "has_subscription": False,
-        "subscription_daily_used": 0,
-        "subscription_daily_limit": 5,
         "has_free_trial": True,
         "credit_balance": 0,
         "can_choose_free_or_credit": False,
@@ -157,11 +152,11 @@ def test_reserve_single_source_auto_and_unavailable_preferred_raises():
 
 
 @pytest.mark.django_db
-def test_active_subscription_prioritized_and_enforces_daily_limit(monkeypatch):
-    from billing import quota
-    from billing.quota import QuotaError, get_available_quota_options, reserve_quota_for_job
+def test_active_subscription_has_no_daily_limit_and_admin_gets_unlimited_credits():
+    from billing.models import CreditLedger
+    from billing.quota import get_available_quota_options, refund_quota_for_job, reserve_quota_for_job
 
-    user = get_user_model().objects.create_user(
+    sub_user = get_user_model().objects.create_user(
         username="sub_user",
         email="sub@example.com",
         free_trial_used=False,
@@ -169,29 +164,40 @@ def test_active_subscription_prioritized_and_enforces_daily_limit(monkeypatch):
         subscription_plan="MONTHLY",
         subscription_expires_at=timezone.now() + timedelta(days=10),
     )
-
-    assert quota.get_today_subscription_job_count(user) == 0
-
-    monkeypatch.setattr(quota, "get_today_subscription_job_count", lambda u: 4)
-    opts = get_available_quota_options(user)
+    opts = get_available_quota_options(sub_user)
+    assert opts["is_unlimited"] is False
     assert opts["has_subscription"] is True
-    assert opts["subscription_daily_used"] == 4
-    assert opts["subscription_daily_limit"] == 5
     assert opts["can_choose_free_or_credit"] is False
     assert opts["can_run"] is True
 
-    assert reserve_quota_for_job(user.id, preferred_source="CREDIT") == ("SUBSCRIPTION", 5000)
-    user.refresh_from_db()
-    assert user.free_trial_used is False
-    assert user.credit_balance == 3
+    # Multiple reservations in the same day succeed without any daily cap
+    for _ in range(7):
+        assert reserve_quota_for_job(sub_user.id, preferred_source="CREDIT") == ("SUBSCRIPTION", 5000)
+    sub_user.refresh_from_db()
+    assert sub_user.free_trial_used is False
+    assert sub_user.credit_balance == 3
 
-    monkeypatch.setattr(quota, "get_today_subscription_job_count", lambda u: 5)
-    opts_full = get_available_quota_options(user)
-    assert opts_full["subscription_daily_used"] == 5
-    assert opts_full["can_run"] is False
+    # Both staff (Admin) and superuser (Super Admin) get unlimited credits without deducting balance
+    for idx, flags in enumerate([{"is_staff": True}, {"is_superuser": True}], start=1):
+        admin_user = get_user_model().objects.create_user(
+            username=f"admin_unlim_{idx}",
+            email=f"admin_unlim_{idx}@example.com",
+            free_trial_used=True,
+            credit_balance=0,
+            **flags,
+        )
+        admin_opts = get_available_quota_options(admin_user)
+        assert admin_opts["is_unlimited"] is True
+        assert admin_opts["can_run"] is True
+        assert admin_opts["can_choose_free_or_credit"] is False
 
-    with pytest.raises(QuotaError):
-        reserve_quota_for_job(user.id)
+        job_id = uuid.uuid4()
+        assert reserve_quota_for_job(admin_user.id, job_id=job_id) == ("ADMIN", 5000)
+        assert refund_quota_for_job(admin_user.id, "ADMIN", job_id) is False
+
+        admin_user.refresh_from_db()
+        assert admin_user.credit_balance == 0
+        assert CreditLedger.objects.filter(user=admin_user).count() == 0
 
 
 @pytest.mark.django_db
@@ -324,48 +330,6 @@ def test_payment_order_model_defaults():
     assert order.raw_webhook_payload is None
     assert order.paid_at is None
     assert order.created_at is not None
-
-
-@pytest.mark.django_db
-def test_get_today_subscription_job_count_uses_jakarta_day_boundaries(monkeypatch):
-    from django.apps import apps
-
-    from billing.quota import get_today_subscription_job_count
-
-    user = get_user_model().objects.create_user(username="tz_user", email="tz@example.com")
-    captured = {}
-
-    class FakeQS:
-        def exclude(self, **kwargs):
-            captured["exclude"] = kwargs
-            return self
-
-        def count(self):
-            return 3
-
-    class FakeManager:
-        def filter(self, **kwargs):
-            captured["filter"] = kwargs
-            return FakeQS()
-
-    class FakeAnalysisJob:
-        objects = FakeManager()
-
-    monkeypatch.setattr(apps, "is_installed", lambda label: label == "analyzer" or label in {"accounts", "billing"})
-    monkeypatch.setattr(apps, "get_model", lambda app_label, model_name: FakeAnalysisJob)
-    # 2026-12-16 17:30 UTC == 2026-12-17 00:30 Asia/Jakarta
-    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 16, 17, 30, tzinfo=dt_timezone.utc))
-
-    count = get_today_subscription_job_count(user)
-    jakarta = ZoneInfo("Asia/Jakarta")
-    assert count == 3
-    assert captured["filter"] == {
-        "user": user,
-        "quota_source": "SUBSCRIPTION",
-        "created_at__gte": datetime(2026, 12, 17, 0, 0, tzinfo=jakarta),
-        "created_at__lt": datetime(2026, 12, 18, 0, 0, tzinfo=jakarta),
-    }
-    assert captured["exclude"] == {"status": "FAILED"}
 
 
 @pytest.mark.django_db

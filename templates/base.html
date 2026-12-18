@@ -487,7 +487,7 @@
 
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="{% if request.user.is_authenticated %}{% url 'dashboard:home' %}{% else %}{% url 'account_login' %}{% endif %}" class="brand">
+      <a href="{% url 'dashboard:home' %}" class="brand">
         ApaKataPublik
       </a>
 
@@ -531,8 +531,10 @@
           <div class="nav-actions">
             {% if quota %}
               <span class="quota-pill">
-                {% if quota.has_subscription %}
-                  Langganan Aktif ({{ quota.subscription_daily_used }}/{{ quota.subscription_daily_limit }} hari ini)
+                {% if quota.is_unlimited %}
+                  Admin Unlimited
+                {% elif quota.has_subscription %}
+                  Langganan Aktif
                 {% elif quota.credit_balance > 0 and quota.has_free_trial %}
                   1x Gratis + {{ quota.credit_balance }} Kredit
                 {% elif quota.credit_balance > 0 %}
@@ -551,6 +553,8 @@
           </div>
         {% else %}
           <nav class="nav-links" aria-label="Navigasi utama">
+            <a href="{% url 'dashboard:home' %}#cara-kerja" class="nav-link">Cara Kerja</a>
+            <a href="{% url 'dashboard:home' %}#paket" class="nav-link">Langganan</a>
             <a
               href="{% url 'dashboard:terms' %}"
               class="nav-link{% if request.resolver_match.view_name == 'dashboard:terms' %} active{% endif %}"
