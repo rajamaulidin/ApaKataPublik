@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}Simulasi Pembayaran QRIS | ApaKataPublik{% endblock %}
+
+{% block content %}
+  <div class="mx-auto max-w-xl">
+    <div class="mb-4">
+      <a href="{% url 'billing:pricing' %}" class="btn-secondary">Kembali ke Langganan</a>
+    </div>
+
+    <section class="card card-elevated" aria-labelledby="sim-qris-heading">
+      <div class="mb-4 rounded-xl p-3 tone-warning" role="status">
+        <p class="m-0 text-xs font-bold uppercase tracking-wide">Mode Simulasi Lokal (Development Only)</p>
+        <p class="mt-1 mb-0 text-sm">
+          Halaman ini hanya aktif di lingkungan lokal agar Anda dapat menguji alur pembayaran QRIS dan aktivasi kuota otomatis tanpa transaksi uang sungguhan.
+        </p>
+      </div>
+
+      <h1 id="sim-qris-heading" class="mt-0 mb-1 text-2xl font-extrabold" style="color: var(--text-primary);">
+        Pembayaran via QRIS
+      </h1>
+      <p class="mt-0 mb-5 text-sm" style="color: var(--text-secondary);">
+        Invoice <strong>{{ order.invoice_number }}</strong> &middot; {{ package_name }}
+      </p>
+
+      <div class="mb-5 flex flex-col items-center rounded-2xl p-6 text-center" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
+        <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--text-secondary);">
+          Total Pembayaran QRIS
+        </p>
+        <p class="mt-0 mb-4 text-3xl font-extrabold" style="color: var(--text-primary);">
+          Rp {{ amount_display }}
+        </p>
+
+        <div class="mb-3 rounded-xl bg-white p-4" style="border: 1px solid var(--border-warm);" aria-label="Kode QRIS simulasi">
+          <svg width="168" height="168" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ilustrasi kode QRIS lokal">
+            <rect width="21" height="21" fill="#FFFFFF"/>
+            <rect x="1" y="1" width="7" height="7" fill="#1C1917"/>
+            <rect x="2" y="2" width="5" height="5" fill="#FFFFFF"/>
+            <rect x="3" y="3" width="3" height="3" fill="#C2410C"/>
+            <rect x="13" y="1" width="7" height="7" fill="#1C1917"/>
+            <rect x="14" y="2" width="5" height="5" fill="#FFFFFF"/>
+            <rect x="15" y="3" width="3" height="3" fill="#1C1917"/>
+            <rect x="1" y="13" width="7" height="7" fill="#1C1917"/>
+            <rect x="2" y="14" width="5" height="5" fill="#FFFFFF"/>
+            <rect x="3" y="15" width="3" height="3" fill="#1C1917"/>
+            <rect x="9" y="2" width="1" height="3" fill="#1C1917"/>
+            <rect x="11" y="1" width="1" height="4" fill="#1C1917"/>
+            <rect x="9" y="6" width="3" height="1" fill="#1C1917"/>
+            <rect x="2" y="9" width="4" height="1" fill="#1C1917"/>
+            <rect x="7" y="9" width="3" height="3" fill="#C2410C"/>
+            <rect x="11" y="9" width="2" height="1" fill="#1C1917"/>
+            <rect x="14" y="9" width="3" height="2" fill="#1C1917"/>
+            <rect x="18" y="9" width="2" height="3" fill="#1C1917"/>
+            <rect x="1" y="11" width="3" height="1" fill="#1C1917"/>
+            <rect x="10" y="13" width="2" height="2" fill="#1C1917"/>
+            <rect x="13" y="12" width="3" height="1" fill="#1C1917"/>
+            <rect x="13" y="14" width="2" height="4" fill="#1C1917"/>
+            <rect x="16" y="13" width="4" height="2" fill="#1C1917"/>
+            <rect x="9" y="16" width="3" height="4" fill="#1C1917"/>
+            <rect x="16" y="16" width="2" height="2" fill="#C2410C"/>
+            <rect x="19" y="16" width="1" height="4" fill="#1C1917"/>
+            <rect x="14" y="19" width="4" height="1" fill="#1C1917"/>
+          </svg>
+        </div>
+
+        <p class="m-0 text-xs" style="color: var(--text-secondary);">
+          Status saat ini: <strong>{{ order.get_status_display }}</strong>
+        </p>
+      </div>
+
+      {% if order.status == "PENDING" %}
+        <div class="flex flex-col gap-3">
+          <form method="post" action="{% url 'billing:simulate_qris' order.invoice_number %}">
+            {% csrf_token %}
+            <input type="hidden" name="tx_status" value="SUCCESS" />
+            <button type="submit" class="btn-primary w-full">
+              Simulasikan Bayar Berhasil (QRIS Lunas)
+            </button>
+          </form>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form method="post" action="{% url 'billing:simulate_qris' order.invoice_number %}">
+              {% csrf_token %}
+              <input type="hidden" name="tx_status" value="EXPIRED" />
+              <button type="submit" class="btn-secondary w-full">
+                Simulasikan Kedaluwarsa
+              </button>
+            </form>
+            <form method="post" action="{% url 'billing:simulate_qris' order.invoice_number %}">
+              {% csrf_token %}
+              <input type="hidden" name="tx_status" value="FAILED" />
+              <button type="submit" class="btn-secondary w-full">
+                Simulasikan Pembayaran Gagal
+              </button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <div class="rounded-xl p-4 tone-positive" role="status">
+          Transaksi ini sudah selesai diproses dengan status <strong>{{ order.get_status_display }}</strong>.
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

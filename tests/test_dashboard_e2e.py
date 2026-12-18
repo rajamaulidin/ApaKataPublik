@@ -346,9 +346,16 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
             "high_confidence_ratio": 84.5,
             "benchmark": dict(MODEL_BENCHMARK_METADATA),
             "top_keywords": [("bagus", 30), ("kebijakan", 20)],
+            "representative_comments": [
+                {
+                    "sentiment": "Positif",
+                    "text": "Kebijakannya sangat bermanfaat bagi masyarakat luas.",
+                    "confidence_score": 0.9612,
+                }
+            ],
         },
         avg_confidence=0.8912,
-        bab4_summary="Ringkasan hasil penelitian Bab 4 siap salin.",
+        bab4_summary="Ringkasan hasil analisis sentimen siap salin.",
         raw_csv_path=f"{uuid.uuid4()}/raw.csv",
         clean_csv_path=f"{uuid.uuid4()}/clean.csv",
         labeled_csv_path=f"{uuid.uuid4()}/labeled.csv",
@@ -363,8 +370,10 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
     assert "93,20%" in html
     assert "91,02%" in html
     assert "89,12%" in html or "0.8912" in html
-    assert "Ringkasan hasil penelitian Bab 4 siap salin." in html
-    assert "Salin Ringkasan Bab 4" in html
+    assert "Ringkasan hasil analisis sentimen siap salin." in html
+    assert "Salin Ringkasan" in html
+    assert "Kebijakannya sangat bermanfaat bagi masyarakat luas." in html
+    assert "Ringkasan Hasil Siap Salin (Bab 4)" not in html
     assert f"/jobs/{job.id}/download/labeled_csv/" in html
     assert f"/jobs/{job.id}/download/chart_dist_png/" in html
     assert f"/jobs/{job.id}/download/wordcloud_png/" in html

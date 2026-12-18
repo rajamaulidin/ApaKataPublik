@@ -687,3 +687,71 @@ def test_checkout_create_is_rate_limited(client):
     finally:
         cache.clear()
 
+
+@pytest.mark.django_db
+def test_local_qris_simulation_flow_and_production_lock(client):
+    from django.core.cache import cache
+    from billing.models import CreditLedger, PaymentOrder
+
+    cache.clear()
+    try:
+        owner = get_user_model().objects.create_user(username="sim_qris_owner", email="simqris@example.com")
+        other = get_user_model().objects.create_user(username="sim_qris_other", email="simother@example.com")
+        client.force_login(owner)
+
+        with override_settings(
+            DEBUG=True,
+            LOCAL_PAYMENT_SIMULATION=True,
+            DOKU_CLIENT_ID="",
+            DOKU_SECRET_KEY="",
+        ):
+            resp = client.post("/billing/checkout/CREDIT_1/")
+            assert resp.status_code == 302
+            order = PaymentOrder.objects.get(user=owner)
+            assert resp["Location"] == f"/billing/simulate/{order.invoice_number}/"
+            assert order.status == PaymentOrder.Status.PENDING
+
+            sim_get = client.get(resp["Location"])
+            assert sim_get.status_code == 200
+            sim_html = sim_get.content.decode("utf-8")
+            assert order.invoice_number in sim_html
+            assert "QRIS" in sim_html
+            assert "doku" not in sim_html.lower()
+            assert "harga" not in sim_html.lower()
+
+            # Anti-IDOR: another user cannot access or settle owner's simulated invoice
+            client.force_login(other)
+            assert client.get(resp["Location"]).status_code == 404
+            assert client.post(resp["Location"], {"tx_status": "SUCCESS"}).status_code == 404
+
+            # Owner simulates successful QRIS settlement
+            client.force_login(owner)
+            sim_post = client.post(resp["Location"], {"tx_status": "SUCCESS"})
+            assert sim_post.status_code == 302
+            assert sim_post["Location"] == "/langganan/"
+
+            order.refresh_from_db()
+            owner.refresh_from_db()
+            assert order.status == PaymentOrder.Status.PAID
+            assert owner.credit_balance == 1
+            assert CreditLedger.objects.filter(
+                user=owner, order=order, reason=CreditLedger.Reason.PURCHASE, delta=1
+            ).exists()
+
+            # Expired simulation must not add quota
+            resp_exp = client.post("/billing/checkout/WEEKLY/")
+            assert resp_exp.status_code == 302
+            exp_order = PaymentOrder.objects.exclude(pk=order.pk).get(user=owner)
+            exp_post = client.post(f"/billing/simulate/{exp_order.invoice_number}/", {"tx_status": "EXPIRED"})
+            assert exp_post.status_code == 302
+            exp_order.refresh_from_db()
+            owner.refresh_from_db()
+            assert exp_order.status == PaymentOrder.Status.EXPIRED
+            assert owner.subscription_expires_at is None
+
+        # Strictly locked off when DEBUG=False even if LOCAL_PAYMENT_SIMULATION=True
+        with override_settings(DEBUG=False, LOCAL_PAYMENT_SIMULATION=True):
+            assert client.get(f"/billing/simulate/{order.invoice_number}/").status_code == 404
+    finally:
+        cache.clear()
+

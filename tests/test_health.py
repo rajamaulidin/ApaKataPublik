@@ -16,6 +16,7 @@ def _load_settings_module(monkeypatch, env: dict[str, str | None]):
         "SECURE_HSTS_SECONDS",
         "SECURE_HSTS_INCLUDE_SUBDOMAINS",
         "SECURE_HSTS_PRELOAD",
+        "LOCAL_PAYMENT_SIMULATION",
         "DATABASE_URL",
         "REDIS_URL",
         "CELERY_TASK_ALWAYS_EAGER",
@@ -150,9 +151,11 @@ def test_production_https_proxy_csrf_and_secure_cookie_settings(monkeypatch):
             "DJANGO_DEBUG": "False",
             "DJANGO_SECRET_KEY": "prod-secret",
             "CSRF_TRUSTED_ORIGINS": "https://apakatapublik.id",
+            "LOCAL_PAYMENT_SIMULATION": "True",
         },
     )
     assert prod_mod.CSRF_TRUSTED_ORIGINS == ["https://apakatapublik.id"]
+    assert prod_mod.LOCAL_PAYMENT_SIMULATION is False
     assert prod_mod.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
     assert prod_mod.SECURE_SSL_REDIRECT is True
     assert prod_mod.SECURE_HSTS_SECONDS == 31536000

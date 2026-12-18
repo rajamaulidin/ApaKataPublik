@@ -297,6 +297,27 @@ def job_detail(request, job_id):
         if isinstance(item, (list, tuple)) and len(item) >= 2
     ]
 
+    tone_by_label = {"Positif": "positive", "Netral": "neutral", "Negatif": "negative"}
+    rep_comments_raw = summary.get("representative_comments") or []
+    representative_comments = []
+    for item in rep_comments_raw[:5]:
+        if not isinstance(item, dict):
+            continue
+        text_val = str(item.get("text") or "").strip()
+        if not text_val:
+            continue
+        sent_label = str(item.get("sentiment") or "").strip()
+        conf_raw = item.get("confidence_score")
+        conf_pct = f"{_format_id_decimal(float(conf_raw) * 100)}%" if conf_raw is not None else None
+        representative_comments.append(
+            {
+                "sentiment": sent_label,
+                "tone": tone_by_label.get(sent_label, "neutral"),
+                "text": text_val,
+                "confidence_pct": conf_pct,
+            }
+        )
+
     assets_expired = bool(
         job.status == AnalysisJob.Status.COMPLETED
         and not job.raw_csv_path
@@ -357,6 +378,7 @@ def job_detail(request, job_id):
             "avg_confidence_pct_display": f"{_format_id_decimal(job.avg_confidence * 100)}%" if job.avg_confidence is not None else "-",
             "high_confidence_ratio_display": f"{_format_id_decimal(high_conf_ratio)}%" if high_conf_ratio is not None else "-",
             "top_keywords": top_keywords,
+            "representative_comments": representative_comments,
             "assets_expired": assets_expired,
             "has_raw_csv": bool(job.raw_csv_path),
             "has_clean_csv": bool(job.clean_csv_path),

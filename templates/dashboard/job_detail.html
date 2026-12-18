@@ -200,17 +200,17 @@
       </section>
 
       {% if job.bab4_summary %}
-        <section class="card mb-6" aria-labelledby="bab4-empty-heading">
+        <section class="card mb-6" aria-labelledby="summary-empty-heading">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h2 id="bab4-empty-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
-              Ringkasan Hasil Siap Salin (Bab 4)
+            <h2 id="summary-empty-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
+              Ringkasan
             </h2>
             <div class="flex items-center gap-3">
               <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
-              <button type="button" id="copy-bab4-btn" class="btn-secondary">Salin Ringkasan Bab 4</button>
+              <button type="button" id="copy-bab4-btn" class="btn-secondary">Salin Ringkasan</button>
             </div>
           </div>
-          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis siap salin">{{ job.bab4_summary }}</textarea>
+          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</textarea>
         </section>
       {% endif %}
     {% else %}
@@ -279,7 +279,7 @@
 
         <div class="rounded-xl p-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
           <p class="m-0 text-sm font-bold" style="color: var(--accent-hover);">
-            Cara Membaca Angka Ini untuk Laporan / Bab 4
+            Cara Membaca Angka Ini
           </p>
           <p class="mt-1 mb-0 text-sm" style="color: var(--text-primary);">
             Skor <strong>{{ benchmark_accuracy_display }} Accuracy</strong> dan <strong>{{ benchmark_f1_display }} F1-Macro</strong> berasal dari pengujian resmi model pada dataset acuan <strong>{{ benchmark_dataset }}</strong> yang sudah memiliki label manual. Karena komentar baru yang baru saja ditarik belum memiliki label manual (ground truth), keandalan prediksi pada data baru Anda diukur melalui rata-rata <em>confidence score</em> ({{ avg_confidence_pct_display }}) serta porsi komentar berkeyakinan tinggi ({{ high_confidence_ratio_display }}).
@@ -314,7 +314,7 @@
 
         {% if assets_expired or not has_raw_csv %}
           <div class="rounded-xl p-4 tone-warning" role="status">
-            Berkas unduhan CSV dan PNG untuk analisis ini telah melewati masa penyimpanan 30 hari dan dibersihkan otomatis. Ringkasan statistik dan narasi Bab 4 tetap tersimpan di halaman ini.
+            Berkas unduhan CSV dan PNG untuk analisis ini telah melewati masa penyimpanan 30 hari dan dibersihkan otomatis. Ringkasan statistik dan contoh komentar tetap tersimpan di halaman ini.
           </div>
         {% else %}
           <div class="downloads-grid mb-6">
@@ -381,22 +381,50 @@
       </section>
 
       {% if job.bab4_summary %}
-        <section class="card" aria-labelledby="bab4-heading">
+        <section class="card" aria-labelledby="summary-heading">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
-              <h2 id="bab4-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
-                Ringkasan Hasil Siap Salin (Bab 4)
+              <h2 id="summary-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
+                Ringkasan
               </h2>
               <p class="mt-1 mb-0 text-sm" style="color: var(--text-secondary);">
-                Salin paragraf berikut untuk draf awal pembahasan hasil analisis sentimen pada laporan Anda.
+                Gambaran singkat hasil analisis beserta contoh komentar yang mewakili sentimen dominan.
               </p>
             </div>
             <div class="flex items-center gap-3">
               <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
-              <button type="button" id="copy-bab4-btn" class="btn-primary">Salin Ringkasan Bab 4</button>
+              <button type="button" id="copy-bab4-btn" class="btn-primary">Salin Ringkasan</button>
             </div>
           </div>
-          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis siap salin">{{ job.bab4_summary }}</textarea>
+
+          {% if representative_comments %}
+            <div class="mb-4">
+              <p class="mt-0 mb-2 text-xs font-bold uppercase tracking-wide" style="color: var(--text-secondary);">
+                Contoh Komentar Representatif (Sentimen Dominan)
+              </p>
+              <div class="flex flex-col gap-2">
+                {% for sample in representative_comments %}
+                  <blockquote class="m-0 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <span class="inline-block rounded-md px-2 py-0.5 text-xs font-bold tone-{{ sample.tone }}">
+                        {{ sample.sentiment }}
+                      </span>
+                      {% if sample.confidence_pct %}
+                        <span class="text-xs font-semibold" style="color: var(--text-secondary);">
+                          Keyakinan {{ sample.confidence_pct }}
+                        </span>
+                      {% endif %}
+                    </div>
+                    <p class="m-0 text-sm" style="color: var(--text-primary);">
+                      &ldquo;{{ sample.text }}&rdquo;
+                    </p>
+                  </blockquote>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+
+          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</textarea>
         </section>
       {% endif %}
     {% endif %}

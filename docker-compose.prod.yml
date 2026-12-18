@@ -7,6 +7,7 @@ services:
   web:
     environment:
       DJANGO_DEBUG: "False"
+      LOCAL_PAYMENT_SIMULATION: "False"
     volumes: !override
       - private_storage:/app/private_storage
       - model_cache:/app/model_cache

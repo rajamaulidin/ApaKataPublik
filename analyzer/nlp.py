@@ -106,10 +106,15 @@ def _load_stopwords() -> frozenset[str]:
 
 @lru_cache(maxsize=1)
 def _get_stemmer():
-    return StemmerFactory().create_stemmer()
+    stemmer = StemmerFactory().create_stemmer()
+    inner = getattr(stemmer, "delegatedStemmer", stemmer)
+    dictionary = getattr(inner, "dictionary", None)
+    if dictionary is not None and isinstance(getattr(dictionary, "words", None), list):
+        dictionary.words = set(dictionary.words)
+    return stemmer
 
 
-@lru_cache(maxsize=10000)
+@lru_cache(maxsize=50000)
 def _stem_word(word: str) -> str:
     return _get_stemmer().stem(word)
 
@@ -241,8 +246,8 @@ class SentimentModelRunner:
     def __init__(
         self,
         model_dir: str | Path | None = None,
-        batch_size: int = 32,
-        max_length: int = 256,
+        batch_size: int = 16,
+        max_length: int = 128,
         session=None,
         tokenizer=None,
         id2label: dict[int | str, str] | None = None,
@@ -294,10 +299,23 @@ class SentimentModelRunner:
                     )
                 import onnxruntime as ort
 
-                self.session = ort.InferenceSession(
-                    str(model_path),
-                    providers=["CPUExecutionProvider"],
-                )
+                sess_options = None
+                if hasattr(ort, "SessionOptions") and hasattr(ort, "GraphOptimizationLevel"):
+                    sess_options = ort.SessionOptions()
+                    sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                    sess_options.inter_op_num_threads = 1
+
+                if sess_options is not None and "sess_options" in inspect.signature(ort.InferenceSession).parameters:
+                    self.session = ort.InferenceSession(
+                        str(model_path),
+                        sess_options=sess_options,
+                        providers=["CPUExecutionProvider"],
+                    )
+                else:
+                    self.session = ort.InferenceSession(
+                        str(model_path),
+                        providers=["CPUExecutionProvider"],
+                    )
 
             if self.tokenizer is None:
                 from transformers import AutoTokenizer

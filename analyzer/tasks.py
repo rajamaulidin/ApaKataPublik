@@ -162,9 +162,16 @@ def run_analysis_job(job_id: str) -> str:
         )
 
         extra_complete_fields = {}
-        if isinstance(sentiment_summary, dict) and not sentiment_summary.get("top_keywords") and assets.top_keywords:
-            sentiment_summary["top_keywords"] = [[w, c] for w, c in assets.top_keywords]
-            extra_complete_fields["sentiment_summary"] = sentiment_summary
+        if isinstance(sentiment_summary, dict):
+            summary_updated = False
+            if not sentiment_summary.get("top_keywords") and assets.top_keywords:
+                sentiment_summary["top_keywords"] = [[w, c] for w, c in assets.top_keywords]
+                summary_updated = True
+            if assets.representative_comments:
+                sentiment_summary["representative_comments"] = assets.representative_comments
+                summary_updated = True
+            if summary_updated:
+                extra_complete_fields["sentiment_summary"] = sentiment_summary
 
         completed_at = timezone.now()
         _update_stage(

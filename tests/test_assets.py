@@ -181,6 +181,9 @@ def test_generate_job_assets_happy_path(tmp_path):
     assert "0,8750" in summary_text
     assert "Positif, Netral, dan Negatif" in summary_text
     assert "IndoNLU SmSA" in summary_text
+    assert "Contoh komentar" in summary_text
+    assert len(assets.representative_comments) == 3
+    assert "Pelayanan aplikasi bagus banget, sangat membantu!" in summary_text
     assert "aplikasi" in summary_text
 
 
@@ -504,9 +507,95 @@ def test_generate_job_assets_sanitizes_csv_formula_injection_and_formats_indones
     assert loaded_labeled.loc[0, "tokens_clean"] == "'+token"
     assert float(loaded_labeled.loc[0, "confidence_score"]) == pytest.approx(0.9125)
 
-    # Indonesian thousand/decimal formatting in Bab 4 summary
+    # Indonesian thousand/decimal formatting in summary
     assert "1.250 komentar mentah" in assets.bab4_summary
     assert "1.000 komentar bersih" in assets.bab4_summary
     assert '"mantap" (1.500)' in assets.bab4_summary
     assert "0,9125 (91,25%)" in assets.bab4_summary
     assert "85,50%" in assets.bab4_summary
+
+
+@pytest.mark.parametrize(
+    ("dominant", "expected_heading", "expected_quote", "excluded_quote"),
+    [
+        (
+            "Positif",
+            "Contoh komentar positif:",
+            "Aplikasinya cepat banget dan sangat membantu pekerjaan sehari-hari!",
+            "Aplikasi ini sering error dan bikin frustrasi setiap login.",
+        ),
+        (
+            "Negatif",
+            "Contoh komentar negatif:",
+            "Aplikasi ini sering error dan bikin frustrasi setiap login.",
+            "Aplikasinya cepat banget dan sangat membantu pekerjaan sehari-hari!",
+        ),
+    ],
+)
+def test_summary_includes_representative_comments_matching_dominant_sentiment(
+    tmp_path, dominant, expected_heading, expected_quote, excluded_quote
+):
+    from analyzer.assets import generate_job_assets
+
+    pos_text = "Aplikasinya cepat banget dan sangat membantu pekerjaan sehari-hari!"
+    neg_text = "Aplikasi ini sering error dan bikin frustrasi setiap login."
+    neu_text = "Saya baru mengunduh aplikasinya pagi ini untuk dicoba."
+
+    if dominant == "Positif":
+        sentiments = ["Positif", "Positif", "Negatif", "Netral"]
+        texts = [pos_text, "Layanan admin responsif dan hasil analisisnya rapi sekali.", neg_text, neu_text]
+        counts = {"Positif": 2, "Netral": 1, "Negatif": 1}
+        pcts = {"Positif": 50.0, "Netral": 25.0, "Negatif": 25.0}
+    else:
+        sentiments = ["Negatif", "Negatif", "Positif", "Netral"]
+        texts = [neg_text, "Update terbaru malah membuat halaman riwayat tidak bisa dibuka.", pos_text, neu_text]
+        counts = {"Positif": 1, "Netral": 1, "Negatif": 2}
+        pcts = {"Positif": 25.0, "Netral": 25.0, "Negatif": 50.0}
+
+    raw_rows = [
+        {"comment_id": f"c{i}", "author": f"U{i}", "text": t, "like_count": 1, "published_at": "2026-03-01T10:00:00Z", "rating": 5}
+        for i, t in enumerate(texts, start=1)
+    ]
+    clean_rows = [
+        {"comment_id": f"c{i}", "text_raw": t, "text_normalized": t.lower(), "tokens_clean": "aplikasi"}
+        for i, t in enumerate(texts, start=1)
+    ]
+    raw_df = pd.DataFrame(raw_rows, columns=RAW_COLUMNS)
+    clean_df = pd.DataFrame(clean_rows, columns=CLEAN_COLUMNS)
+    labeled_df = clean_df.copy()
+    labeled_df["sentiment"] = sentiments
+    labeled_df["confidence_score"] = [0.97, 0.91, 0.95, 0.88]
+
+    prep = PreprocessingOutput(
+        raw_df=raw_df,
+        clean_df=clean_df,
+        raw_count=4,
+        duplicate_removed_count=0,
+        empty_removed_count=0,
+        clean_count=4,
+        wordcloud_tokens=["aplikasi", "layan"],
+    )
+    summary = {
+        "counts": counts,
+        "percentages": pcts,
+        "high_confidence_ratio": 100.0,
+        "benchmark": dict(MODEL_BENCHMARK_METADATA),
+        "top_keywords": [("aplikasi", 4)],
+    }
+
+    assets = generate_job_assets(
+        job_uuid=f"dom-{dominant.lower()}",
+        platform="PLAYSTORE",
+        source_title="Aplikasi Uji",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary=summary,
+        avg_confidence=0.9275,
+        storage_root=tmp_path,
+    )
+
+    assert all(item["sentiment"] == dominant for item in assets.representative_comments)
+    assert len(assets.representative_comments) == 2
+    assert expected_heading in assets.bab4_summary
+    assert expected_quote in assets.bab4_summary
+    assert excluded_quote not in assets.bab4_summary

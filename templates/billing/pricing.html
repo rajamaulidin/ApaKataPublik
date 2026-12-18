@@ -246,6 +246,11 @@
                   <span class="status-tag tone-positive">Lunas</span>
                 {% elif order.status == "PENDING" %}
                   <span class="status-tag tone-warning">Menunggu QRIS</span>
+                  {% if local_sim_enabled %}
+                    <a href="{% url 'billing:simulate_qris' order.invoice_number %}" class="ml-2 text-xs font-bold underline" style="color: var(--accent-hover);">
+                      Buka Simulasi
+                    </a>
+                  {% endif %}
                 {% elif order.status == "EXPIRED" %}
                   <span class="status-tag tone-negative">Kedaluwarsa</span>
                 {% else %}

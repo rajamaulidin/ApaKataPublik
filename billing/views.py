@@ -7,11 +7,11 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django_ratelimit.decorators import ratelimit
 
 from billing.constants import PACKAGES
@@ -55,7 +55,7 @@ _PACKAGE_DISPLAY_META = {
         "featured": True,
         "badge": "Paling Hemat",
         "bullets": [
-            "Masa aktif 30 hari penuh (cocok untuk olah data Bab 4)",
+            "Masa aktif 30 hari penuh (cocok untuk riset dan analisis rutin)",
             "Maksimal 5.000 komentar per analisis",
             "Hingga 5 analisis per hari (reset pukul 00:00 WIB)",
             "Pembayaran instan melalui QRIS",
@@ -91,6 +91,11 @@ def pricing(request):
         }
         for o in raw_orders
     ]
+    local_sim_enabled = bool(
+        settings.DEBUG
+        and getattr(settings, "LOCAL_PAYMENT_SIMULATION", False)
+        and (not settings.DOKU_CLIENT_ID or not settings.DOKU_SECRET_KEY)
+    )
     return render(
         request,
         "billing/pricing.html",
@@ -98,6 +103,7 @@ def pricing(request):
             "packages": packages,
             "quota": quota,
             "orders": orders,
+            "local_sim_enabled": local_sim_enabled,
         },
     )
 
@@ -120,6 +126,16 @@ def checkout_create(request, package_code: str):
         status=PaymentOrder.Status.PENDING,
     )
 
+    if (
+        settings.DEBUG
+        and getattr(settings, "LOCAL_PAYMENT_SIMULATION", False)
+        and (not settings.DOKU_CLIENT_ID or not settings.DOKU_SECRET_KEY)
+    ):
+        sim_url = reverse("billing:simulate_qris", kwargs={"invoice_number": order.invoice_number})
+        order.payment_url = request.build_absolute_uri(sim_url)
+        order.save(update_fields=["payment_url"])
+        return redirect(sim_url)
+
     return_url = request.build_absolute_uri(reverse("billing:pricing"))
     try:
         payment_url = create_checkout_session(order, return_url)
@@ -130,6 +146,69 @@ def checkout_create(request, package_code: str):
         return redirect("billing:pricing")
 
     return redirect(payment_url)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def simulate_qris(request, invoice_number: str):
+    """Local-only interactive QRIS checkout simulator (strictly requires DEBUG and LOCAL_PAYMENT_SIMULATION)."""
+    if not (settings.DEBUG and getattr(settings, "LOCAL_PAYMENT_SIMULATION", False)):
+        raise Http404("Halaman tidak ditemukan.")
+
+    order = get_object_or_404(PaymentOrder, invoice_number=invoice_number, user=request.user)
+    package = PACKAGES.get(order.package_code, {})
+
+    if request.method == "POST":
+        tx_status = (request.POST.get("tx_status") or "").strip().upper()
+        if tx_status not in ("SUCCESS", "EXPIRED", "FAILED"):
+            messages.error(request, "Status simulasi pembayaran tidak valid.")
+            return redirect("billing:simulate_qris", invoice_number=order.invoice_number)
+
+        payload = {
+            "order": {
+                "invoice_number": order.invoice_number,
+                "amount": order.amount_idr,
+            },
+            "transaction": {
+                "status": tx_status,
+                "payment_channel": "QRIS",
+                "simulated": True,
+            },
+        }
+        status_code, _ = settle_webhook_notification(
+            invoice_number=order.invoice_number,
+            amount=Decimal(order.amount_idr),
+            tx_status=tx_status,
+            payload=payload,
+        )
+        if status_code != 200:
+            messages.error(request, "Gagal memproses simulasi pembayaran QRIS.")
+        elif tx_status == "SUCCESS":
+            messages.success(
+                request,
+                f"Pembayaran QRIS untuk invoice {order.invoice_number} berhasil! Kuota/langganan Anda langsung aktif.",
+            )
+        elif tx_status == "EXPIRED":
+            messages.warning(
+                request,
+                f"Simulasi: invoice {order.invoice_number} ditandai kedaluwarsa. Kuota tidak berubah.",
+            )
+        else:
+            messages.error(
+                request,
+                f"Simulasi: pembayaran invoice {order.invoice_number} gagal. Kuota tidak berubah.",
+            )
+        return redirect("billing:pricing")
+
+    return render(
+        request,
+        "billing/simulate_qris.html",
+        {
+            "order": order,
+            "package_name": package.get("name", order.package_code),
+            "amount_display": _format_idr(order.amount_idr),
+        },
+    )
 
 
 @csrf_exempt

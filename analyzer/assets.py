@@ -1,5 +1,5 @@
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 
@@ -67,6 +67,7 @@ class GeneratedAssets:
     wordcloud_png_path: str | None
     bab4_summary: str
     top_keywords: list[tuple[str, int]]
+    representative_comments: list[dict] = field(default_factory=list)
 
 
 def _rel_posix(path: Path, storage_root: Path) -> str:
@@ -231,6 +232,68 @@ def _format_platform(platform: str) -> str:
     return PLATFORM_DISPLAY_NAMES.get(key, str(platform or "platform sumber"))
 
 
+def _truncate_comment(text: str, max_len: int = 220) -> str:
+    compact = " ".join(str(text or "").split())
+    if len(compact) <= max_len:
+        return compact
+    return compact[: max_len - 3].rstrip() + "..."
+
+
+def _select_representative_comments(
+    labeled_df: pd.DataFrame | None,
+    dominant_labels: list[str],
+    limit: int = 3,
+) -> list[dict]:
+    """Select highest-confidence real comment examples representing the dominant sentiment(s)."""
+    if labeled_df is None or labeled_df.empty or not dominant_labels:
+        return []
+    if "sentiment" not in labeled_df.columns or "text_raw" not in labeled_df.columns:
+        return []
+
+    per_label_quota = limit if len(dominant_labels) == 1 else max(1, (limit + 1) // len(dominant_labels))
+    max_total = limit if len(dominant_labels) == 1 else min(4, per_label_quota * len(dominant_labels))
+    selected: list[dict] = []
+    seen_texts: set[str] = set()
+
+    for label in dominant_labels:
+        subset = labeled_df[labeled_df["sentiment"] == label]
+        if subset.empty:
+            continue
+
+        candidates: list[tuple[int, float, str]] = []
+        for _, row in subset.iterrows():
+            raw = _truncate_comment(row.get("text_raw", ""))
+            if not raw:
+                continue
+            conf_raw = row.get("confidence_score")
+            conf = float(conf_raw) if pd.notna(conf_raw) else 0.0
+            # Prefer informative comments (>= 15 chars) ahead of one-word replies.
+            informative_rank = 1 if len(raw) >= 15 else 0
+            candidates.append((informative_rank, conf, raw))
+
+        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        taken_for_label = 0
+        for _, conf, raw in candidates:
+            dedup_key = raw.lower()
+            if dedup_key in seen_texts:
+                continue
+            seen_texts.add(dedup_key)
+            selected.append(
+                {
+                    "sentiment": label,
+                    "text": raw,
+                    "confidence_score": round(conf, 4),
+                }
+            )
+            taken_for_label += 1
+            if taken_for_label >= per_label_quota or len(selected) >= max_total:
+                break
+        if len(selected) >= max_total:
+            break
+
+    return selected
+
+
 def _build_bab4_summary(
     platform: str,
     source_title: str,
@@ -240,20 +303,18 @@ def _build_bab4_summary(
     high_confidence_ratio: float | None,
     avg_confidence: float | None,
     top_keywords: list[tuple[str, int]],
+    representative_comments: list[dict] | None = None,
 ) -> str:
     platform_label = _format_platform(platform)
     title_label = " ".join(str(source_title or "").split()) or "Sumber Data Terpilih"
 
     if prep.clean_count == 0:
         return (
-            f"Berdasarkan hasil ekstraksi komentar pada platform {platform_label} dengan judul "
-            f'"{title_label}", diperoleh sebanyak {_fmt_id_int(prep.raw_count)} komentar mentah. '
-            f"Setelah melalui tahap pembersihan dan prapemrosesan teks, seluruh komentar "
-            f"tereliminasi karena terdiri atas {_fmt_id_int(prep.duplicate_removed_count)} komentar duplikat "
-            f"dan {_fmt_id_int(prep.empty_removed_count)} komentar kosong atau noise (seperti tautan, mention, "
-            f"atau karakter non-informatif), sehingga jumlah data bersih yang tersisa adalah 0 komentar. "
-            f"Oleh karena itu, proses pelabelan sentimen, pembuatan grafik distribusi, serta Word Cloud "
-            f"tidak dapat dijalankan, dan data mentah tetap terdokumentasi pada berkas raw.csv."
+            f"Dari platform {platform_label} untuk \"{title_label}\", ditarik sebanyak "
+            f"{_fmt_id_int(prep.raw_count)} komentar mentah. Setelah pembersihan teks, seluruh komentar "
+            f"tereliminasi ({_fmt_id_int(prep.duplicate_removed_count)} duplikat dan "
+            f"{_fmt_id_int(prep.empty_removed_count)} kosong/noise), sehingga tidak ada komentar bersih "
+            f"yang dapat dianalisis. Data mentah tetap tersedia pada berkas raw.csv."
         )
 
     resolved_counts = counts or {label: 0 for label in SENTIMENT_LABELS}
@@ -261,21 +322,22 @@ def _build_bab4_summary(
     max_count = max(resolved_counts.values())
     top_labels = [lbl for lbl in SENTIMENT_LABELS if resolved_counts[lbl] == max_count]
     if len(top_labels) == 1:
-        dominance_clause = f"sentimen {top_labels[0]} merupakan kategori yang paling dominan"
+        dominance_clause = f"mayoritas komentar bersentimen {top_labels[0]}"
+        example_heading = f"Contoh komentar {top_labels[0].lower()}:"
     elif len(top_labels) == 2:
         joined = f"{top_labels[0]} dan {top_labels[1]}"
-        dominance_clause = f"terdapat proporsi seimbang pada kategori dominan ({joined})"
+        dominance_clause = f"proporsi sentimen dominan seimbang antara {joined}"
+        example_heading = f"Contoh komentar ({joined}):"
     else:
         joined = f"{', '.join(top_labels[:-1])}, dan {top_labels[-1]}"
-        dominance_clause = f"terdapat proporsi seimbang pada kategori dominan ({joined})"
+        dominance_clause = f"proporsi sentimen seimbang antara {joined}"
+        example_heading = f"Contoh komentar ({joined}):"
 
     if top_keywords:
         kw_preview = ", ".join(f'"{word}" ({_fmt_id_int(freq)})' for word, freq in top_keywords[:5])
-        keyword_sentence = f"Kata kunci yang paling dominan muncul dalam korpus bersih meliputi {kw_preview}."
+        keyword_sentence = f"Kata kunci yang paling sering muncul: {kw_preview}."
     else:
-        keyword_sentence = (
-            "Tidak ditemukan kata kunci representatif setelah penyaringan stopwords dan simbol."
-        )
+        keyword_sentence = "Tidak ditemukan kata kunci representatif setelah penyaringan stopwords."
 
     conf_val = float(avg_confidence) if avg_confidence is not None else 0.0
     benchmark_dataset = MODEL_BENCHMARK_METADATA["dataset"]
@@ -286,29 +348,41 @@ def _build_bab4_summary(
     high_conf_note = ""
     if high_confidence_ratio is not None:
         high_conf_note = (
-            f" dengan proporsi prediksi berkeyakinan tinggi (>= 0,80) sebesar "
-            f"{_fmt_id_dec(high_confidence_ratio)}%"
+            f" dengan proporsi keyakinan tinggi (>= 0,80) sebesar {_fmt_id_dec(high_confidence_ratio)}%"
         )
 
-    return (
-        f"Berdasarkan proses ekstraksi data pada platform {platform_label} untuk sumber "
-        f'"{title_label}", berhasil dikumpulkan sebanyak {_fmt_id_int(prep.raw_count)} komentar mentah. '
-        f"Pada tahap prapemrosesan data, dilakukan penghapusan terhadap {_fmt_id_int(prep.duplicate_removed_count)} "
-        f"komentar duplikat dan {_fmt_id_int(prep.empty_removed_count)} komentar kosong/noise, sehingga diperoleh "
-        f"{_fmt_id_int(prep.clean_count)} komentar bersih yang siap dianalisis. "
-        f"Hasil klasifikasi sentimen menunjukkan bahwa {dominance_clause}, dengan rincian "
-        f"sentimen Positif sebanyak {_fmt_id_int(resolved_counts['Positif'])} "
-        f"komentar ({_fmt_id_dec(resolved_pct['Positif'])}%), sentimen Netral sebanyak {_fmt_id_int(resolved_counts['Netral'])} "
-        f"komentar ({_fmt_id_dec(resolved_pct['Netral'])}%), dan sentimen Negatif sebanyak "
-        f"{_fmt_id_int(resolved_counts['Negatif'])} komentar ({_fmt_id_dec(resolved_pct['Negatif'])}%). "
+    base_summary = (
+        f"Ringkasan analisis sentimen {platform_label} untuk \"{title_label}\": dari "
+        f"{_fmt_id_int(prep.raw_count)} komentar mentah, diperoleh {_fmt_id_int(prep.clean_count)} "
+        f"komentar bersih setelah membuang {_fmt_id_int(prep.duplicate_removed_count)} duplikat dan "
+        f"{_fmt_id_int(prep.empty_removed_count)} komentar kosong/noise. "
+        f"Hasil analisis menunjukkan {dominance_clause}, dengan rincian Positif "
+        f"{_fmt_id_int(resolved_counts['Positif'])} ({_fmt_id_dec(resolved_pct['Positif'])}%), "
+        f"Netral {_fmt_id_int(resolved_counts['Netral'])} ({_fmt_id_dec(resolved_pct['Netral'])}%), "
+        f"dan Negatif {_fmt_id_int(resolved_counts['Negatif'])} ({_fmt_id_dec(resolved_pct['Negatif'])}%). "
         f"{keyword_sentence} "
-        f"Pelabelan dilakukan menggunakan model {model_name} dengan rata-rata confidence score "
-        f"sebesar {_fmt_id_dec(conf_val, 4)} ({_fmt_id_dec(conf_val * 100)}%){high_conf_note}. "
-        f"Sebagai acuan metodologis, model ini memiliki skor benchmark resmi pada dataset "
-        f"{benchmark_dataset} sebesar {_fmt_id_dec(benchmark_acc)}% (Accuracy) dan {_fmt_id_dec(benchmark_f1)}% "
-        f"(F1-Macro), sedangkan keandalan pada data komentar baru ini dievaluasi melalui distribusi "
-        f"confidence score karena tidak tersedia label ground truth."
+        f"Rata-rata confidence score model ({model_name}, acuan {benchmark_dataset} "
+        f"{_fmt_id_dec(benchmark_acc)}% Accuracy / {_fmt_id_dec(benchmark_f1)}% F1-Macro) sebesar "
+        f"{_fmt_id_dec(conf_val, 4)} ({_fmt_id_dec(conf_val * 100)}%){high_conf_note}."
     )
+
+    examples = representative_comments or []
+    if not examples:
+        return base_summary
+
+    example_lines = []
+    for item in examples:
+        quote_text = str(item.get("text", "")).strip()
+        if not quote_text:
+            continue
+        if len(top_labels) > 1 and item.get("sentiment"):
+            example_lines.append(f'- [{item["sentiment"]}] "{quote_text}"')
+        else:
+            example_lines.append(f'- "{quote_text}"')
+
+    if not example_lines:
+        return base_summary
+    return f"{base_summary}\n\n{example_heading}\n" + "\n".join(example_lines)
 
 
 def generate_job_assets(
@@ -321,7 +395,7 @@ def generate_job_assets(
     avg_confidence: float | None,
     storage_root: Path,
 ) -> GeneratedAssets:
-    """Export UTF-8-BOM CSVs, 300 DPI PNG chart/wordcloud, and Bab 4 summary."""
+    """Export UTF-8-BOM CSVs, 300 DPI PNG chart/wordcloud, and summary with example comments."""
     root = Path(storage_root)
     job_dir = root / str(job_uuid)
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -340,6 +414,7 @@ def generate_job_assets(
             high_confidence_ratio=None,
             avg_confidence=None,
             top_keywords=[],
+            representative_comments=[],
         )
         return GeneratedAssets(
             raw_csv_path=raw_csv_rel,
@@ -349,6 +424,7 @@ def generate_job_assets(
             wordcloud_png_path=None,
             bab4_summary=bab4_summary,
             top_keywords=[],
+            representative_comments=[],
         )
 
     clean_csv_file = job_dir / "clean.csv"
@@ -382,6 +458,10 @@ def generate_job_assets(
     if effective_avg_conf is None and "confidence_score" in effective_labeled_df.columns and not effective_labeled_df.empty:
         effective_avg_conf = float(effective_labeled_df["confidence_score"].mean())
 
+    max_count = max(counts.values()) if counts else 0
+    dominant_labels = [lbl for lbl in SENTIMENT_LABELS if counts.get(lbl, 0) == max_count and max_count > 0]
+    representative_comments = _select_representative_comments(effective_labeled_df, dominant_labels)
+
     bab4_summary = _build_bab4_summary(
         platform=platform,
         source_title=source_title,
@@ -391,6 +471,7 @@ def generate_job_assets(
         high_confidence_ratio=high_conf_ratio,
         avg_confidence=effective_avg_conf,
         top_keywords=top_keywords,
+        representative_comments=representative_comments,
     )
 
     return GeneratedAssets(
@@ -401,4 +482,5 @@ def generate_job_assets(
         wordcloud_png_path=wordcloud_rel,
         bab4_summary=bab4_summary,
         top_keywords=top_keywords,
+        representative_comments=representative_comments,
     )

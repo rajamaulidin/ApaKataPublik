@@ -619,4 +619,17 @@ def test_sentiment_model_runner_length_sorted_batching_preserves_order_and_repor
     assert progress_events == [(2, 4), (4, 4)]
 
 
+def test_stemmer_uses_o1_set_dictionary_and_runner_defaults():
+    from analyzer.nlp import _get_stemmer
+
+    stemmer = _get_stemmer()
+    inner = getattr(stemmer, "delegatedStemmer", stemmer)
+    assert isinstance(inner.dictionary.words, set)
+    assert stemmer.stem("memperjuangkan") == "juang"
+
+    runner = SentimentModelRunner()
+    assert runner.batch_size == 16
+    assert runner.max_length == 128
+
+
 
