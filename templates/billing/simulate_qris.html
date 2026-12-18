@@ -4,8 +4,13 @@
 
 {% block content %}
   <div class="mx-auto max-w-xl">
-    <div class="mb-4">
-      <a href="{% url 'billing:pricing' %}" class="btn-secondary">Kembali ke Langganan</a>
+    <div class="mb-5">
+      <a href="{% url 'billing:pricing' %}" class="btn-back">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Kembali ke Langganan</span>
+      </a>
     </div>
 
     <section class="card card-elevated" aria-labelledby="sim-qris-heading">
