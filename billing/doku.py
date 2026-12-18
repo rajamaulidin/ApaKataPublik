@@ -121,7 +121,7 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
         },
         "payment": {
             "payment_due_date": PAYMENT_DUE_MINUTES,
-            "payment_method_types": ["QRIS"],
+            "payment_method_types": list(getattr(settings, "DOKU_PAYMENT_METHOD_TYPES", None) or ["QRIS"]),
         },
         "customer": {
             "id": str(order.user_id),

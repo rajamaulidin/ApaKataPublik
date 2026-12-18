@@ -200,6 +200,12 @@ SENTIMENT_MODEL_DIR = Path(os.environ.get("SENTIMENT_MODEL_DIR", BASE_DIR / "mod
 DOKU_CLIENT_ID = os.environ.get("DOKU_CLIENT_ID", "")
 DOKU_SECRET_KEY = os.environ.get("DOKU_SECRET_KEY", "")
 DOKU_BASE_URL = (os.environ.get("DOKU_BASE_URL") or "https://api-sandbox.doku.com").rstrip("/")
+_raw_doku_methods = os.environ.get("DOKU_PAYMENT_METHOD_TYPES", "")
+DOKU_PAYMENT_METHOD_TYPES = (
+    [m.strip().upper() for m in _raw_doku_methods.split(",") if m.strip()]
+    if (DEBUG and "sandbox" in DOKU_BASE_URL.lower() and _raw_doku_methods.strip())
+    else ["QRIS"]
+)
 LOCAL_PAYMENT_SIMULATION = DEBUG and _env_bool("LOCAL_PAYMENT_SIMULATION", default=False)
 
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")

@@ -17,6 +17,8 @@ def _load_settings_module(monkeypatch, env: dict[str, str | None]):
         "SECURE_HSTS_INCLUDE_SUBDOMAINS",
         "SECURE_HSTS_PRELOAD",
         "LOCAL_PAYMENT_SIMULATION",
+        "DOKU_BASE_URL",
+        "DOKU_PAYMENT_METHOD_TYPES",
         "DATABASE_URL",
         "REDIS_URL",
         "CELERY_TASK_ALWAYS_EAGER",
@@ -152,10 +154,33 @@ def test_production_https_proxy_csrf_and_secure_cookie_settings(monkeypatch):
             "DJANGO_SECRET_KEY": "prod-secret",
             "CSRF_TRUSTED_ORIGINS": "https://apakatapublik.id",
             "LOCAL_PAYMENT_SIMULATION": "True",
+            "DOKU_BASE_URL": "https://api-sandbox.doku.com",
+            "DOKU_PAYMENT_METHOD_TYPES": "VIRTUAL_ACCOUNT_BCA,EMONEY_OVO",
         },
     )
     assert prod_mod.CSRF_TRUSTED_ORIGINS == ["https://apakatapublik.id"]
     assert prod_mod.LOCAL_PAYMENT_SIMULATION is False
+    assert prod_mod.DOKU_PAYMENT_METHOD_TYPES == ["QRIS"]
+
+    sandbox_dev_mod = _load_settings_module(
+        monkeypatch,
+        {
+            "DJANGO_DEBUG": "True",
+            "DOKU_BASE_URL": "https://api-sandbox.doku.com",
+            "DOKU_PAYMENT_METHOD_TYPES": "VIRTUAL_ACCOUNT_BCA, EMONEY_OVO",
+        },
+    )
+    assert sandbox_dev_mod.DOKU_PAYMENT_METHOD_TYPES == ["VIRTUAL_ACCOUNT_BCA", "EMONEY_OVO"]
+
+    live_url_dev_mod = _load_settings_module(
+        monkeypatch,
+        {
+            "DJANGO_DEBUG": "True",
+            "DOKU_BASE_URL": "https://api.doku.com",
+            "DOKU_PAYMENT_METHOD_TYPES": "VIRTUAL_ACCOUNT_BCA",
+        },
+    )
+    assert live_url_dev_mod.DOKU_PAYMENT_METHOD_TYPES == ["QRIS"]
     assert prod_mod.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
     assert prod_mod.SECURE_SSL_REDIRECT is True
     assert prod_mod.SECURE_HSTS_SECONDS == 31536000
