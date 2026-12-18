@@ -143,7 +143,7 @@ def test_create_job_respects_explicit_credit_choice_when_both_available(client, 
 
     job = AnalysisJob.objects.get(user=user)
     assert job.quota_source == AnalysisJob.QuotaSource.CREDIT
-    assert job.max_comments == 3000
+    assert job.max_comments == 5000
     assert job.sort_order == AnalysisJob.SortOrder.RELEVANT
     assert dispatched == [str(job.id)]
 

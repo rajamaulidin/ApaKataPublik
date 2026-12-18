@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 import requests
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,7 +15,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django_ratelimit.decorators import ratelimit
 
-from billing.constants import PACKAGES
+from billing.analytics import build_conversion_analytics
+from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
 from billing.doku import DokuError, create_checkout_session, settle_webhook_notification, verify_doku_signature
 from billing.models import PaymentOrder
 from billing.quota import get_available_quota_options
@@ -26,38 +28,38 @@ def _format_idr(value: int) -> str:
 
 _PACKAGE_DISPLAY_META = {
     "CREDIT_1": {
-        "unit": "/ sekali pakai",
+        "unit": "/ 1x analisis",
         "cta": "Berlangganan",
         "featured": False,
         "badge": "",
         "bullets": [
-            "+1 kredit analisis siap pakai",
-            "Maksimal 3.000 komentar per analisis",
-            "Kredit tidak memiliki batas kedaluwarsa",
-            "Pembayaran instan melalui QRIS",
-        ],
-    },
-    "WEEKLY": {
-        "unit": "/ 7 hari",
-        "cta": "Berlangganan",
-        "featured": False,
-        "badge": "",
-        "bullets": [
-            "Masa aktif 7 hari penuh (ditambahkan ke masa aktif berjalan)",
+            "+1 kredit analisis siap pakai (Rp 5.000/analisis)",
             "Maksimal 5.000 komentar per analisis",
-            "Hingga 5 analisis per hari (reset pukul 00:00 WIB)",
+            "Kredit aktif selamanya (tidak ada batas waktu)",
             "Pembayaran instan melalui QRIS",
         ],
     },
-    "MONTHLY": {
-        "unit": "/ 30 hari",
+    "RISET_5": {
+        "unit": "/ 5x analisis",
         "cta": "Berlangganan",
         "featured": True,
-        "badge": "Paling Hemat",
+        "badge": "Paling Populer · Hemat 20%",
         "bullets": [
-            "Masa aktif 30 hari penuh (cocok untuk riset dan analisis rutin)",
+            "+5 kredit analisis (Rp 4.000/analisis, hemat Rp 5.000)",
             "Maksimal 5.000 komentar per analisis",
-            "Hingga 5 analisis per hari (reset pukul 00:00 WIB)",
+            "Kredit aktif selamanya — aman untuk riset & revisi bertahap",
+            "Pembayaran instan melalui QRIS",
+        ],
+    },
+    "PRO_20": {
+        "unit": "/ 20x analisis",
+        "cta": "Berlangganan",
+        "featured": False,
+        "badge": "Paling Hemat · Hemat 40%",
+        "bullets": [
+            "+20 kredit analisis (Rp 3.000/analisis, hemat Rp 40.000)",
+            "Maksimal 5.000 komentar per analisis",
+            "Kredit aktif selamanya — cocok untuk proyek riset & tim",
             "Pembayaran instan melalui QRIS",
         ],
     },
@@ -67,9 +69,9 @@ _PACKAGE_DISPLAY_META = {
 @login_required
 @require_GET
 def pricing(request):
-    """Render the Langganan page with QRIS-only packages and active quota summary."""
+    """Render the Langganan page with QRIS-only credit packages and active quota summary."""
     packages = []
-    for code in ("CREDIT_1", "WEEKLY", "MONTHLY"):
+    for code in STOREFRONT_PACKAGE_CODES:
         pkg = PACKAGES[code]
         meta = _PACKAGE_DISPLAY_META[code]
         packages.append(
@@ -113,6 +115,8 @@ def pricing(request):
 @ratelimit(key="user", rate="10/m", block=True)
 def checkout_create(request, package_code: str):
     """Create a pending PaymentOrder, request a QRIS checkout session, and redirect."""
+    if package_code not in STOREFRONT_PACKAGE_CODES:
+        raise Http404("Paket tidak ditemukan.")
     package = PACKAGES.get(package_code)
     if package is None:
         raise Http404("Paket tidak ditemukan.")
@@ -259,3 +263,42 @@ def doku_webhook(request):
         payload=payload,
     )
     return JsonResponse(body, status=status_code)
+
+
+def _format_id_pct(value: float) -> str:
+    return f"{float(value):.2f}%".replace(".", ",")
+
+
+@staff_member_required(login_url="/admin/login/")
+@require_GET
+def admin_analytics(request):
+    """Staff-only conversion & revenue analytics dashboard (free trial -> single vs bundle)."""
+    metrics = build_conversion_analytics()
+    package_rows = [
+        {
+            **row,
+            "pct_of_trial_display": _format_id_pct(row["pct_of_trial"]),
+            "pct_of_buyers_display": _format_id_pct(row["pct_of_buyers"]),
+            "revenue_display": _format_idr(row["revenue_idr"]),
+        }
+        for row in metrics["package_rows"]
+    ]
+    return render(
+        request,
+        "billing/admin_analytics.html",
+        {
+            "metrics": metrics,
+            "package_rows": package_rows,
+            "trial_to_paid_rate_display": _format_id_pct(metrics["trial_to_paid_rate"]),
+            "overall_paid_rate_display": _format_id_pct(metrics["overall_paid_rate"]),
+            "repeat_buyer_rate_display": _format_id_pct(metrics["repeat_buyer_rate"]),
+            "first_single_pct_trial_display": _format_id_pct(metrics["first_single_pct_of_trial"]),
+            "first_single_pct_conv_display": _format_id_pct(metrics["first_single_pct_of_converted"]),
+            "first_bundle_pct_trial_display": _format_id_pct(metrics["first_bundle_pct_of_trial"]),
+            "first_bundle_pct_conv_display": _format_id_pct(metrics["first_bundle_pct_of_converted"]),
+            "gross_revenue_display": _format_idr(metrics["gross_revenue_idr"]),
+            "estimated_fee_display": _format_idr(metrics["estimated_fee_idr"]),
+            "estimated_net_display": _format_idr(metrics["estimated_net_idr"]),
+            "quota": get_available_quota_options(request.user),
+        },
+    )

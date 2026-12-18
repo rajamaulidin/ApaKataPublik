@@ -11,32 +11,33 @@ from django.utils import timezone
 
 @pytest.mark.django_db
 def test_billing_constants_match_spec():
-    from billing.constants import PACKAGES, QUOTA_CAPS, SUBSCRIPTION_DAILY_LIMIT
+    from billing.constants import PACKAGES, QUOTA_CAPS, STOREFRONT_PACKAGE_CODES, SUBSCRIPTION_DAILY_LIMIT
 
-    assert QUOTA_CAPS == {"FREE": 500, "CREDIT": 3000, "SUBSCRIPTION": 5000}
+    assert QUOTA_CAPS == {"FREE": 500, "CREDIT": 5000, "SUBSCRIPTION": 5000}
     assert SUBSCRIPTION_DAILY_LIMIT == 5
-    assert set(PACKAGES.keys()) == {"CREDIT_1", "WEEKLY", "MONTHLY"}
+    assert STOREFRONT_PACKAGE_CODES == ("CREDIT_1", "RISET_5", "PRO_20")
+    assert {"CREDIT_1", "RISET_5", "PRO_20", "WEEKLY", "MONTHLY"}.issubset(set(PACKAGES.keys()))
 
     assert PACKAGES["CREDIT_1"]["code"] == "CREDIT_1"
     assert PACKAGES["CREDIT_1"]["amount_idr"] == 5000
     assert PACKAGES["CREDIT_1"]["credits"] == 1
     assert PACKAGES["CREDIT_1"]["duration_days"] == 0
-    assert PACKAGES["CREDIT_1"]["max_comments"] == 3000
+    assert PACKAGES["CREDIT_1"]["max_comments"] == 5000
     assert PACKAGES["CREDIT_1"]["daily_limit"] is None
 
-    assert PACKAGES["WEEKLY"]["code"] == "WEEKLY"
-    assert PACKAGES["WEEKLY"]["amount_idr"] == 20000
-    assert PACKAGES["WEEKLY"]["credits"] == 0
-    assert PACKAGES["WEEKLY"]["duration_days"] == 7
-    assert PACKAGES["WEEKLY"]["max_comments"] == 5000
-    assert PACKAGES["WEEKLY"]["daily_limit"] == 5
+    assert PACKAGES["RISET_5"]["code"] == "RISET_5"
+    assert PACKAGES["RISET_5"]["amount_idr"] == 20000
+    assert PACKAGES["RISET_5"]["credits"] == 5
+    assert PACKAGES["RISET_5"]["duration_days"] == 0
+    assert PACKAGES["RISET_5"]["max_comments"] == 5000
+    assert PACKAGES["RISET_5"]["daily_limit"] is None
 
-    assert PACKAGES["MONTHLY"]["code"] == "MONTHLY"
-    assert PACKAGES["MONTHLY"]["amount_idr"] == 60000
-    assert PACKAGES["MONTHLY"]["credits"] == 0
-    assert PACKAGES["MONTHLY"]["duration_days"] == 30
-    assert PACKAGES["MONTHLY"]["max_comments"] == 5000
-    assert PACKAGES["MONTHLY"]["daily_limit"] == 5
+    assert PACKAGES["PRO_20"]["code"] == "PRO_20"
+    assert PACKAGES["PRO_20"]["amount_idr"] == 60000
+    assert PACKAGES["PRO_20"]["credits"] == 20
+    assert PACKAGES["PRO_20"]["duration_days"] == 0
+    assert PACKAGES["PRO_20"]["max_comments"] == 5000
+    assert PACKAGES["PRO_20"]["daily_limit"] is None
 
 
 @pytest.mark.django_db
@@ -86,7 +87,7 @@ def test_reserve_with_both_free_and_credit_respects_preferred_source():
 
     job_id = uuid.uuid4()
     source, cap = reserve_quota_for_job(user_credit.id, preferred_source="CREDIT", job_id=job_id)
-    assert (source, cap) == ("CREDIT", 3000)
+    assert (source, cap) == ("CREDIT", 5000)
 
     user_credit.refresh_from_db()
     assert user_credit.free_trial_used is False
@@ -137,7 +138,7 @@ def test_reserve_single_source_auto_and_unavailable_preferred_raises():
     credit_only.refresh_from_db()
     assert credit_only.credit_balance == 1
 
-    assert reserve_quota_for_job(credit_only.id) == ("CREDIT", 3000)
+    assert reserve_quota_for_job(credit_only.id) == ("CREDIT", 5000)
     credit_only.refresh_from_db()
     assert credit_only.credit_balance == 0
 
@@ -237,7 +238,7 @@ def test_double_submit_one_credit_and_uses_select_for_update_in_atomic(monkeypat
 
     monkeypatch.setattr(QuerySet, "select_for_update", spy_select_for_update)
 
-    assert reserve_quota_for_job(user.id, job_id=uuid.uuid4()) == ("CREDIT", 3000)
+    assert reserve_quota_for_job(user.id, job_id=uuid.uuid4()) == ("CREDIT", 5000)
     with pytest.raises(QuotaError):
         reserve_quota_for_job(user.id, job_id=uuid.uuid4())
 

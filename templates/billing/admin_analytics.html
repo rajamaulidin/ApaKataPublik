@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Statistik Konversi &amp; Omzet (Admin) | ApaKataPublik{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .stats-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 820px) {
+      .stats-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .stats-grid-3 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    @media (min-width: 720px) {
+      .stats-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      padding: 18px;
+      border-radius: 14px;
+      border: 1px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      min-width: 0;
+    }
+
+    .kpi-label {
+      margin: 0 0 6px;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      margin: 0;
+      font-size: 1.625rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      margin: 4px 0 0;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    .stats-table th,
+    .stats-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-warm);
+      white-space: nowrap;
+    }
+
+    .stats-table th {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      font-weight: 700;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <section class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
+        Khusus Admin / Staff
+      </p>
+      <h1 class="mt-0 mb-1 text-2xl sm:text-3xl font-extrabold" style="color: var(--text-primary);">
+        Statistik Konversi &amp; Pembelian
+      </h1>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Data dihitung real-time dari pengguna non-staff (akun admin tidak ikut dihitung agar persentase konversi tetap akurat).
+      </p>
+    </div>
+    <a href="/admin/" class="btn-secondary">Buka Django Admin</a>
+  </section>
+
+  <section class="card card-elevated mb-6" aria-labelledby="funnel-heading">
+    <h2 id="funnel-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+      Funnel User Gratis ke Pembeli
+    </h2>
+    <div class="stats-grid-4">
+      <div class="kpi-card">
+        <p class="kpi-label">Total User Terdaftar</p>
+        <p class="kpi-value">{{ metrics.total_users }}</p>
+        <p class="kpi-sub">Pengguna non-staff</p>
+      </div>
+      <div class="kpi-card">
+        <p class="kpi-label">Sudah Pakai 1x Gratis</p>
+        <p class="kpi-value">{{ metrics.trial_used_users }}</p>
+        <p class="kpi-sub">Basis perhitungan konversi</p>
+      </div>
+      <div class="kpi-card tone-positive">
+        <p class="kpi-label">Konversi Gratis &rarr; Bayar</p>
+        <p class="kpi-value">{{ trial_to_paid_rate_display }}</p>
+        <p class="kpi-sub">{{ metrics.trial_to_paid_users }} dari {{ metrics.trial_used_users }} user gratis</p>
+      </div>
+      <div class="kpi-card">
+        <p class="kpi-label">Repeat Buyer (&ge; 2x Bayar)</p>
+        <p class="kpi-value">{{ repeat_buyer_rate_display }}</p>
+        <p class="kpi-sub">{{ metrics.repeat_buyers }} dari {{ metrics.paid_users }} total pembeli</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="first-buy-heading">
+    <h2 id="first-buy-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
+      Pilihan Pertama User Gratis: Satuan vs Bundel
+    </h2>
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Menunjukkan paket pertama yang dibeli oleh pengguna yang sudah memakai kuota gratis (tanpa hitungan ganda).
+    </p>
+    <div class="stats-grid-3">
+      <div class="kpi-card">
+        <p class="kpi-label">Beli Satuan (1x Kredit) Duluan</p>
+        <p class="kpi-value">{{ first_single_pct_trial_display }}</p>
+        <p class="kpi-sub">
+          {{ metrics.first_single_users }} user gratis ({{ first_single_pct_conv_display }} dari yang konversi)
+        </p>
+      </div>
+      <div class="kpi-card" style="background-color: var(--accent-soft); border-color: var(--accent-border);">
+        <p class="kpi-label" style="color: var(--accent-hover);">Beli Bundel (Riset / Pro) Duluan</p>
+        <p class="kpi-value" style="color: var(--accent-hover);">{{ first_bundle_pct_trial_display }}</p>
+        <p class="kpi-sub">
+          {{ metrics.first_bundle_users }} user gratis ({{ first_bundle_pct_conv_display }} dari yang konversi)
+        </p>
+      </div>
+      <div class="kpi-card">
+        <p class="kpi-label">Total Pembeli Unik (Semua)</p>
+        <p class="kpi-value">{{ metrics.paid_users }}</p>
+        <p class="kpi-sub">
+          {{ overall_paid_rate_display }} dari seluruh user terdaftar
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="pkg-breakdown-heading">
+    <h2 id="pkg-breakdown-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+      Rincian Penjualan per Paket
+    </h2>
+    <div style="overflow-x: auto;">
+      <table class="stats-table">
+        <thead>
+          <tr>
+            <th>Paket</th>
+            <th>Order Lunas</th>
+            <th>Pembeli Unik</th>
+            <th>% dari User Gratis</th>
+            <th>% dari Total Pembeli</th>
+            <th>Omzet Kotor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in package_rows %}
+            <tr>
+              <td>
+                <strong>{{ row.name }}</strong>
+                <span class="text-xs" style="color: var(--text-secondary);">({{ row.code }})</span>
+              </td>
+              <td>{{ row.paid_orders }}</td>
+              <td>{{ row.unique_buyers }}</td>
+              <td>{{ row.pct_of_trial_display }}</td>
+              <td>{{ row.pct_of_buyers_display }}</td>
+              <td><strong>Rp {{ row.revenue_display }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="finance-heading">
+    <h2 id="finance-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+      Ringkasan Omzet &amp; Status Transaksi
+    </h2>
+    <div class="stats-grid-3 mb-4">
+      <div class="kpi-card">
+        <p class="kpi-label">Omzet Kotor (Lunas)</p>
+        <p class="kpi-value">Rp {{ gross_revenue_display }}</p>
+        <p class="kpi-sub">{{ metrics.status_counts.PAID }} transaksi lunas</p>
+      </div>
+      <div class="kpi-card">
+        <p class="kpi-label">Estimasi Potongan Gateway + PPN</p>
+        <p class="kpi-value">Rp {{ estimated_fee_display }}</p>
+        <p class="kpi-sub">Asumsi Rp 1.110/trx (&le; Rp 100rb)</p>
+      </div>
+      <div class="kpi-card tone-positive">
+        <p class="kpi-label">Estimasi Bersih Diterima</p>
+        <p class="kpi-value">Rp {{ estimated_net_display }}</p>
+        <p class="kpi-sub">Sebelum biaya server/VPS</p>
+      </div>
+    </div>
+    <p class="m-0 text-sm" style="color: var(--text-secondary);">
+      Status seluruh order non-staff:
+      <strong>Lunas: {{ metrics.status_counts.PAID }}</strong> &middot;
+      <strong>Menunggu: {{ metrics.status_counts.PENDING }}</strong> &middot;
+      <strong>Kedaluwarsa: {{ metrics.status_counts.EXPIRED }}</strong> &middot;
+      <strong>Gagal: {{ metrics.status_counts.FAILED }}</strong>.
+    </p>
+  </section>
+{% endblock %}

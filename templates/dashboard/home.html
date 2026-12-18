@@ -229,7 +229,7 @@
                 <input id="source_credit" type="radio" name="preferred_source" value="CREDIT" />
                 <span>
                   <span class="block text-sm font-bold" style="color: var(--text-primary);">Gunakan 1 Kredit</span>
-                  <span class="block text-xs" style="color: var(--text-secondary);">Maksimal 3.000 komentar (sisa {{ quota.credit_balance }} kredit)</span>
+                  <span class="block text-xs" style="color: var(--text-secondary);">Maksimal 5.000 komentar (sisa {{ quota.credit_balance }} kredit)</span>
                 </span>
               </label>
             </div>
@@ -243,7 +243,7 @@
               {% elif quota.has_free_trial %}
                 1x Percobaan Gratis (maks 500 komentar).
               {% elif quota.credit_balance > 0 %}
-                Saldo Kredit {{ quota.credit_balance }}x (maks 3.000 komentar per analisis).
+                Saldo Kredit {{ quota.credit_balance }}x (maks 5.000 komentar per analisis).
               {% else %}
                 Tidak ada kuota tersisa. Pembelian kredit atau langganan tersedia via QRIS.
               {% endif %}

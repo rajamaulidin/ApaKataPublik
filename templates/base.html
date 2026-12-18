@@ -519,6 +519,13 @@
               class="nav-link{% if active_nav == 'langganan' or request.resolver_match.view_name == 'billing:pricing' %} active{% endif %}"
               {% if active_nav == 'langganan' or request.resolver_match.view_name == 'billing:pricing' %}aria-current="page"{% endif %}
             >Langganan</a>
+            {% if request.user.is_staff %}
+              <a
+                href="{% url 'admin_analytics' %}"
+                class="nav-link{% if request.resolver_match.view_name == 'admin_analytics' %} active{% endif %}"
+                {% if request.resolver_match.view_name == 'admin_analytics' %}aria-current="page"{% endif %}
+              >Statistik</a>
+            {% endif %}
           </nav>
 
           <div class="nav-actions">

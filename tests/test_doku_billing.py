@@ -422,7 +422,7 @@ def test_checkout_create_marks_order_failed_on_upstream_error(client):
         status=502,
     )
 
-    resp = client.post("/billing/checkout/WEEKLY/", follow=True)
+    resp = client.post("/billing/checkout/RISET_5/", follow=True)
     assert resp.status_code == 200
     order = PaymentOrder.objects.get(user=user)
     assert order.status == PaymentOrder.Status.FAILED
@@ -739,7 +739,7 @@ def test_local_qris_simulation_flow_and_production_lock(client):
             ).exists()
 
             # Expired simulation must not add quota
-            resp_exp = client.post("/billing/checkout/WEEKLY/")
+            resp_exp = client.post("/billing/checkout/RISET_5/")
             assert resp_exp.status_code == 302
             exp_order = PaymentOrder.objects.exclude(pk=order.pk).get(user=owner)
             exp_post = client.post(f"/billing/simulate/{exp_order.invoice_number}/", {"tx_status": "EXPIRED"})
@@ -747,7 +747,7 @@ def test_local_qris_simulation_flow_and_production_lock(client):
             exp_order.refresh_from_db()
             owner.refresh_from_db()
             assert exp_order.status == PaymentOrder.Status.EXPIRED
-            assert owner.subscription_expires_at is None
+            assert owner.credit_balance == 1
 
         # Strictly locked off when DEBUG=False even if LOCAL_PAYMENT_SIMULATION=True
         with override_settings(DEBUG=False, LOCAL_PAYMENT_SIMULATION=True):
@@ -803,4 +803,111 @@ def test_expire_pending_orders_marks_only_stale_pending_orders_and_is_scheduled(
 
     beat_tasks = [entry.get("task") for entry in settings.CELERY_BEAT_SCHEDULE.values()]
     assert "billing.tasks.expire_pending_orders" in beat_tasks
+
+
+@pytest.mark.django_db
+@override_settings(DOKU_CLIENT_ID="MCH-TEST", DOKU_SECRET_KEY="SK-TEST")
+def test_bundle_packages_riset_and_pro_credit_settlement_and_legacy_checkout_404(client):
+    from billing.models import CreditLedger, PaymentOrder
+
+    user = get_user_model().objects.create_user(username="bundle_buyer", email="bundle@example.com")
+    client.force_login(user)
+
+    # Discontinued time-based plans cannot be checked out anew
+    assert client.post("/billing/checkout/WEEKLY/").status_code == 404
+    assert client.post("/billing/checkout/MONTHLY/").status_code == 404
+
+    riset_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-RISET-01",
+        package_code="RISET_5",
+        amount_idr=20000,
+    )
+    raw_r, hdr_r = _sign_webhook(
+        {
+            "order": {"invoice_number": riset_order.invoice_number, "amount": 20000},
+            "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+        },
+        secret_key="SK-TEST",
+        request_id="req-riset",
+    )
+    assert client.post("/billing/webhooks/doku/", data=raw_r, content_type="application/json", **hdr_r).status_code == 200
+
+    pro_order = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-PRO-01",
+        package_code="PRO_20",
+        amount_idr=60000,
+    )
+    raw_p, hdr_p = _sign_webhook(
+        {
+            "order": {"invoice_number": pro_order.invoice_number, "amount": 60000},
+            "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
+        },
+        secret_key="SK-TEST",
+        request_id="req-pro",
+    )
+    assert client.post("/billing/webhooks/doku/", data=raw_p, content_type="application/json", **hdr_p).status_code == 200
+
+    user.refresh_from_db()
+    assert user.credit_balance == 25
+    assert user.subscription_expires_at is None
+    assert CreditLedger.objects.filter(user=user, order=riset_order, delta=5).exists()
+    assert CreditLedger.objects.filter(user=user, order=pro_order, delta=20).exists()
+
+
+@pytest.mark.django_db
+def test_admin_conversion_analytics_access_and_metrics(client):
+    from billing.analytics import build_conversion_analytics
+    from billing.models import PaymentOrder
+
+    user_model = get_user_model()
+    staff = user_model.objects.create_user(username="adm_stat", email="adm@example.com", is_staff=True, free_trial_used=True)
+    # 4 non-staff users who used free trial + 1 registered who hasn't used trial
+    u1 = user_model.objects.create_user(username="u1", email="u1@example.com", free_trial_used=True)
+    u2 = user_model.objects.create_user(username="u2", email="u2@example.com", free_trial_used=True)
+    u3 = user_model.objects.create_user(username="u3", email="u3@example.com", free_trial_used=True)
+    user_model.objects.create_user(username="u4", email="u4@example.com", free_trial_used=True)
+    user_model.objects.create_user(username="u5", email="u5@example.com", free_trial_used=False)
+
+    # Staff test order must be excluded from metrics
+    PaymentOrder.objects.create(user=staff, invoice_number="AKP-ADM-1", package_code="PRO_20", amount_idr=60000, status=PaymentOrder.Status.PAID)
+    # u1 buys CREDIT_1 first, then repeat buys RISET_5
+    PaymentOrder.objects.create(user=u1, invoice_number="AKP-U1-1", package_code="CREDIT_1", amount_idr=5000, status=PaymentOrder.Status.PAID, paid_at=timezone.now() - timedelta(hours=2))
+    PaymentOrder.objects.create(user=u1, invoice_number="AKP-U1-2", package_code="RISET_5", amount_idr=20000, status=PaymentOrder.Status.PAID, paid_at=timezone.now() - timedelta(hours=1))
+    # u2 buys PRO_20 first
+    PaymentOrder.objects.create(user=u2, invoice_number="AKP-U2-1", package_code="PRO_20", amount_idr=60000, status=PaymentOrder.Status.PAID, paid_at=timezone.now())
+    # u3 only has an EXPIRED order (not a paid buyer)
+    PaymentOrder.objects.create(user=u3, invoice_number="AKP-U3-1", package_code="CREDIT_1", amount_idr=5000, status=PaymentOrder.Status.EXPIRED)
+
+    # Anonymous and non-staff cannot access /admin/statistik/
+    assert client.get("/admin/statistik/").status_code == 302
+    client.force_login(u1)
+    assert client.get("/admin/statistik/").status_code == 302
+
+    # Metrics math check
+    m = build_conversion_analytics()
+    assert m["total_users"] == 5
+    assert m["trial_used_users"] == 4
+    assert m["paid_users"] == 2
+    assert m["trial_to_paid_users"] == 2
+    assert m["trial_to_paid_rate"] == 50.0
+    assert m["first_single_users"] == 1
+    assert m["first_single_pct_of_trial"] == 25.0
+    assert m["first_bundle_users"] == 1
+    assert m["first_bundle_pct_of_trial"] == 25.0
+    assert m["repeat_buyers"] == 1
+    assert m["gross_revenue_idr"] == 85000
+    assert m["estimated_fee_idr"] == 3330
+    assert m["status_counts"]["PAID"] == 3
+    assert m["status_counts"]["EXPIRED"] == 1
+
+    # Staff sees rendered analytics page
+    client.force_login(staff)
+    resp = client.get("/admin/statistik/")
+    assert resp.status_code == 200
+    html = resp.content.decode("utf-8")
+    assert "Statistik Konversi" in html
+    assert "50,00%" in html
+    assert "85.000" in html
 
