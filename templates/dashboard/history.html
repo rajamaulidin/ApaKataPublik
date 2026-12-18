@@ -32,6 +32,28 @@
       white-space: nowrap;
     }
 
+    .history-table tbody tr:hover {
+      background-color: var(--bg-cream);
+    }
+
+    .history-target-link {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .history-target-title {
+      font-weight: 700;
+      color: var(--text-primary);
+      transition: color 0.15s ease;
+    }
+
+    .history-target-link:hover .history-target-title,
+    .history-target-link:focus-visible .history-target-title {
+      color: var(--accent-hover);
+      text-decoration: underline;
+    }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -85,12 +107,14 @@
             {% for row in job_rows %}
               <tr>
                 <td>
-                  <div class="font-bold" style="color: var(--text-primary);">
-                    {{ row.job.source_title|default:row.job.source_id|truncatechars:64 }}
-                  </div>
-                  <div class="text-xs" style="color: var(--text-secondary);">
-                    {{ row.platform_label }} &middot; <code>{{ row.job.source_id }}</code>
-                  </div>
+                  <a href="{% url 'dashboard:job_detail' row.job.id %}" class="history-target-link">
+                    <div class="history-target-title">
+                      {{ row.job.source_title|default:row.job.source_id|truncatechars:64 }}
+                    </div>
+                    <div class="text-xs" style="color: var(--text-secondary);">
+                      {{ row.platform_label }} &middot; <code>{{ row.job.source_id }}</code>
+                    </div>
+                  </a>
                 </td>
                 <td>
                   {% if row.job.status == "COMPLETED" %}
