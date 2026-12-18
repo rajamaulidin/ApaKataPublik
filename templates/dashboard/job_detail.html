@@ -94,16 +94,16 @@
 
     .bab4-box {
       width: 100%;
-      min-height: 150px;
-      padding: 14px;
+      padding: 16px 18px;
       border: 1px solid var(--border-warm);
       border-radius: 12px;
       background-color: var(--bg-cream);
       color: var(--text-primary);
       font-family: inherit;
       font-size: 0.9375rem;
-      line-height: 1.65;
-      resize: vertical;
+      line-height: 1.7;
+      white-space: pre-line;
+      word-break: break-word;
     }
   </style>
 {% endblock %}
@@ -215,7 +215,7 @@
               <button type="button" id="copy-bab4-btn" class="btn-secondary">Salin Ringkasan</button>
             </div>
           </div>
-          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</textarea>
+          <div id="bab4-summary-text" class="bab4-box" role="region" aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</div>
         </section>
       {% endif %}
     {% else %}
@@ -429,7 +429,7 @@
             </div>
           {% endif %}
 
-          <textarea id="bab4-summary-text" class="bab4-box" readonly aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</textarea>
+          <div id="bab4-summary-text" class="bab4-box" role="region" aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</div>
         </section>
       {% endif %}
     {% endif %}
@@ -446,19 +446,29 @@
       var summaryEl = document.getElementById("bab4-summary-text");
       var feedbackEl = document.getElementById("copy-bab4-feedback");
       if (copyBtn && summaryEl) {
+        function fallbackCopy(text) {
+          var tmp = document.createElement("textarea");
+          tmp.value = text;
+          tmp.setAttribute("readonly", "");
+          tmp.style.position = "fixed";
+          tmp.style.opacity = "0";
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          document.body.removeChild(tmp);
+        }
+
         copyBtn.addEventListener("click", function () {
-          var text = summaryEl.value;
+          var text = (summaryEl.value !== undefined ? summaryEl.value : summaryEl.textContent || "").trim();
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () {
               if (feedbackEl) feedbackEl.textContent = "Ringkasan berhasil disalin.";
             }).catch(function () {
-              summaryEl.select();
-              document.execCommand("copy");
+              fallbackCopy(text);
               if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
             });
           } else {
-            summaryEl.select();
-            document.execCommand("copy");
+            fallbackCopy(text);
             if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
           }
         });
