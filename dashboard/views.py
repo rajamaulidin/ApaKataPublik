@@ -16,10 +16,12 @@ from django_ratelimit.decorators import ratelimit
 from analyzer.models import AnalysisJob
 from analyzer.nlp import MODEL_BENCHMARK_METADATA, SENTIMENT_LABELS
 from analyzer.tasks import fail_and_refund_job, run_analysis_job
+from analyzer.thesis import build_thesis_drafts
 from analyzer.validators import parse_target_url, probe_target_availability
 from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
 from billing.quota import QuotaError, get_available_quota_options, reserve_quota_for_job
 from billing.views import _PACKAGE_DISPLAY_META, _format_idr
+from dashboard.demo_data import build_demo_context
 
 ACTIVE_JOB_STATUSES = frozenset(
     {
@@ -377,6 +379,31 @@ def job_detail(request, job_id):
         "colors": ["#059669", "#64748B", "#DC2626"],
     }
 
+    thesis_drafts = {}
+    if job.status == AnalysisJob.Status.COMPLETED:
+        thesis_drafts = build_thesis_drafts(
+            platform=job.platform,
+            source_title=job.source_title or job.source_id,
+            source_url=_safe_http_url(job.source_url),
+            sort_order=job.sort_order,
+            raw_count=job.raw_count,
+            duplicate_removed_count=job.duplicate_removed_count,
+            empty_removed_count=job.empty_removed_count,
+            clean_count=job.clean_count,
+            counts=counts,
+            percentages=percentages,
+            avg_confidence=job.avg_confidence,
+            high_confidence_ratio=high_conf_ratio,
+            top_keywords=top_keywords,
+            representative_comments=representative_comments,
+            benchmark={
+                "model_name": benchmark_model,
+                "dataset": benchmark_dataset,
+                "accuracy": benchmark_accuracy,
+                "f1_macro": benchmark_f1,
+            },
+        )
+
     context.update(
         {
             "quota": quota,
@@ -401,6 +428,9 @@ def job_detail(request, job_id):
             "high_confidence_ratio_display": f"{_format_id_decimal(high_conf_ratio)}%" if high_conf_ratio is not None else "-",
             "top_keywords": top_keywords,
             "representative_comments": representative_comments,
+            "bab4_summary": job.bab4_summary,
+            "thesis_bab3": thesis_drafts.get("bab3", ""),
+            "thesis_bab4": thesis_drafts.get("bab4", ""),
             "assets_expired": assets_expired,
             "has_raw_csv": bool(job.raw_csv_path),
             "has_clean_csv": bool(job.clean_csv_path),
@@ -483,6 +513,16 @@ def history(request):
             "has_active_jobs": has_active_jobs,
         },
     )
+
+
+@require_GET
+def demo_preview(request):
+    """Render public complete example analysis result without requiring login."""
+    quota = get_available_quota_options(request.user) if request.user.is_authenticated else None
+    context = build_demo_context()
+    context["quota"] = quota
+    context["active_nav"] = "demo"
+    return render(request, "dashboard/demo.html", context)
 
 
 @require_GET

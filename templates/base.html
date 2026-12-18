@@ -553,6 +553,11 @@
           </div>
         {% else %}
           <nav class="nav-links" aria-label="Navigasi utama">
+            <a
+              href="{% url 'dashboard:demo' %}"
+              class="nav-link{% if active_nav == 'demo' or request.resolver_match.view_name == 'dashboard:demo' %} active{% endif %}"
+              {% if active_nav == 'demo' or request.resolver_match.view_name == 'dashboard:demo' %}aria-current="page"{% endif %}
+            >Contoh Hasil</a>
             <a href="{% url 'dashboard:home' %}#cara-kerja" class="nav-link">Cara Kerja</a>
             <a href="{% url 'dashboard:home' %}#paket" class="nav-link">Langganan</a>
             <a

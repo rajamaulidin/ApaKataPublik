@@ -1,0 +1,118 @@
+{% comment %}
+Reusable 3-tab report panel: Ringkasan Umum, Draf Bab III (Metodologi), Draf Bab IV (Hasil & Pembahasan).
+Expects context: bab4_summary, thesis_bab3, thesis_bab4, representative_comments (optional).
+{% endcomment %}
+<section class="card" aria-labelledby="summary-heading">
+  <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+    <div>
+      <h2 id="summary-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
+        Ringkasan &amp; Draf Siap Tempel Skripsi (Bab III &amp; IV)
+      </h2>
+      <p class="mt-1 mb-0 text-sm" style="color: var(--text-secondary);">
+        Pilih tab di bawah untuk menyalin ringkasan umum, draf metodologi Bab III, atau draf hasil &amp; pembahasan Bab IV lengkap dengan daftar pustaka APA 7.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
+      <button type="button" id="copy-bab4-btn" class="btn-primary">Salin Ringkasan</button>
+    </div>
+  </div>
+
+  <div class="report-tabs mb-4" role="tablist" aria-label="Pilihan format laporan">
+    <button
+      type="button"
+      role="tab"
+      id="tab-btn-summary"
+      class="report-tab is-active"
+      aria-selected="true"
+      aria-controls="panel-summary"
+      data-tab-target="panel-summary"
+      data-copy-label="Ringkasan"
+    >
+      Ringkasan Umum
+    </button>
+    {% if thesis_bab3 %}
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-bab3"
+        class="report-tab"
+        aria-selected="false"
+        aria-controls="panel-bab3"
+        data-tab-target="panel-bab3"
+        data-copy-label="Draf Bab III"
+      >
+        Draf Bab III (Metodologi)
+      </button>
+    {% endif %}
+    {% if thesis_bab4 %}
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-bab4"
+        class="report-tab"
+        aria-selected="false"
+        aria-controls="panel-bab4"
+        data-tab-target="panel-bab4"
+        data-copy-label="Draf Bab IV"
+      >
+        Draf Bab IV (Hasil &amp; Pembahasan)
+      </button>
+    {% endif %}
+  </div>
+
+  <div id="panel-summary" class="report-panel" role="tabpanel" aria-labelledby="tab-btn-summary">
+    {% if representative_comments %}
+      <div class="mb-4">
+        <p class="mt-0 mb-2 text-xs font-bold uppercase tracking-wide" style="color: var(--text-secondary);">
+          Contoh Komentar Representatif (Sentimen Dominan)
+        </p>
+        <div class="flex flex-col gap-2">
+          {% for sample in representative_comments %}
+            <blockquote class="m-0 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="inline-block rounded-md px-2 py-0.5 text-xs font-bold tone-{{ sample.tone }}">
+                  {{ sample.sentiment }}
+                </span>
+                {% if sample.confidence_pct %}
+                  <span class="text-xs font-semibold" style="color: var(--text-secondary);">
+                    Keyakinan {{ sample.confidence_pct }}
+                  </span>
+                {% endif %}
+              </div>
+              <p class="m-0 text-sm" style="color: var(--text-primary);">
+                &ldquo;{{ sample.text }}&rdquo;
+              </p>
+            </blockquote>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    <div id="bab4-summary-text" class="bab4-box" data-copy-source role="region" aria-label="Ringkasan hasil analisis">{{ bab4_summary }}</div>
+  </div>
+
+  {% if thesis_bab3 %}
+    <div id="panel-bab3" class="report-panel" role="tabpanel" aria-labelledby="tab-btn-bab3" hidden>
+      <div class="rounded-xl p-3 mb-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
+        <p class="m-0 text-xs sm:text-sm" style="color: var(--text-primary);">
+          <strong style="color: var(--accent-hover);">Catatan Akademik:</strong>
+          Draf ini menyusun metodologi sesuai alur sistem aktual dan merujuk publikasi ilmiah resmi (Adriani et al., 2007; Feldman &amp; Sanger, 2007; Liu, 2012; Liu et al., 2019; Wilie et al., 2020; Wongso, 2020). Sesuaikan penomoran subbab dan gaya selingkung kampus Anda sebelum dikumpulkan.
+        </p>
+      </div>
+      <div id="thesis-bab3-text" class="bab4-box" data-copy-source role="region" aria-label="Draf Bab III Metodologi Penelitian">{{ thesis_bab3 }}</div>
+    </div>
+  {% endif %}
+
+  {% if thesis_bab4 %}
+    <div id="panel-bab4" class="report-panel" role="tabpanel" aria-labelledby="tab-btn-bab4" hidden>
+      <div class="rounded-xl p-3 mb-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
+        <p class="m-0 text-xs sm:text-sm" style="color: var(--text-primary);">
+          <strong style="color: var(--accent-hover);">Siap Tempel ke Word / Google Docs:</strong>
+          Seluruh angka prapemrosesan, distribusi sentimen, kata kunci, contoh komentar, dan daftar pustaka APA 7 telah diisi otomatis dari hasil analisis ini. Sisipkan gambar Grafik Distribusi PNG dan Word Cloud PNG (300 DPI) pada bagian yang ditandai.
+        </p>
+      </div>
+      <div id="thesis-bab4-text" class="bab4-box" data-copy-source role="region" aria-label="Draf Bab IV Hasil dan Pembahasan">{{ thesis_bab4 }}</div>
+    </div>
+  {% endif %}
+</section>

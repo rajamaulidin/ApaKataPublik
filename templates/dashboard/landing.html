@@ -223,7 +223,7 @@
         Tarik &amp; Analisis Sentimen Komentar Publik dalam Hitungan Menit.
       </h1>
       <p class="hero-sub">
-        Tempel tautan video YouTube atau aplikasi Google Play Store, lalu biarkan sistem menarik komentar, membersihkan slang serta duplikat, melabeli sentimen dengan model Bahasa Indonesia, dan menyiapkan file CSV, grafik 300 DPI, Word Cloud, hingga ringkasan contoh komentar.
+        Tempel tautan video YouTube atau aplikasi Google Play Store, lalu biarkan sistem menarik komentar, membersihkan slang serta duplikat, melabeli sentimen dengan model Bahasa Indonesia, dan menyiapkan 3 file CSV, grafik 300 DPI, Word Cloud, hingga draf siap tempel skripsi Bab III &amp; IV lengkap dengan referensi ilmiah.
       </p>
 
       <div class="hero-actions">
@@ -233,7 +233,7 @@
             Coba 1x Gratis dengan Google
           </button>
         </form>
-        <a href="#paket" class="btn-secondary">Lihat Paket Kredit</a>
+        <a href="{% url 'dashboard:demo' %}" class="btn-secondary">Lihat Contoh Hasil Lengkap</a>
       </div>
 
       <p class="hero-trust">
@@ -297,13 +297,17 @@
         <p class="mt-0 mb-2 text-xs font-bold" style="color: var(--text-secondary);">
           Berkas siap unduh di setiap analisis:
         </p>
-        <div class="chip-row">
+        <div class="chip-row mb-4">
           <span class="mini-chip">raw.csv</span>
           <span class="mini-chip">clean.csv</span>
           <span class="mini-chip">labeled.csv</span>
           <span class="mini-chip">Grafik PNG 300 DPI</span>
           <span class="mini-chip">Word Cloud PNG</span>
+          <span class="mini-chip">Draf Bab III &amp; IV</span>
         </div>
+        <a href="{% url 'dashboard:demo' %}" class="btn-secondary w-full">
+          Buka Pratinjau Hasil Lengkap (Tanpa Login)
+        </a>
       </div>
     </aside>
   </section>
@@ -343,10 +347,10 @@
       <article class="card">
         <span class="step-badge" aria-hidden="true">3</span>
         <h3 class="mt-0 mb-2 text-base font-extrabold" style="color: var(--text-primary);">
-          Unduh CSV, Grafik, &amp; Ringkasan
+          Unduh CSV, Grafik, &amp; Draf Skripsi
         </h3>
         <p class="m-0 text-sm" style="color: var(--text-secondary);">
-          Unduh 3 file CSV UTF-8 yang rapi dibuka di Excel/SPSS/Python, 2 gambar PNG 300 DPI siap tempel ke laporan, serta ringkasan otomatis berisi contoh komentar dominan.
+          Unduh 3 file CSV UTF-8 yang rapi dibuka di Excel/SPSS/Python, 2 gambar PNG 300 DPI, serta draf siap tempel Bab III (Metodologi) &amp; Bab IV (Hasil &amp; Pembahasan) lengkap dengan daftar pustaka APA 7.
         </p>
       </article>
     </div>

@@ -105,6 +105,40 @@
       white-space: pre-line;
       word-break: break-word;
     }
+
+    .report-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    .report-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      font-weight: 700;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .report-tab:hover {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .report-tab.is-active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
   </style>
 {% endblock %}
 
@@ -386,51 +420,7 @@
       </section>
 
       {% if job.bab4_summary %}
-        <section class="card" aria-labelledby="summary-heading">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div>
-              <h2 id="summary-heading" class="m-0 text-lg font-extrabold" style="color: var(--text-primary);">
-                Ringkasan
-              </h2>
-              <p class="mt-1 mb-0 text-sm" style="color: var(--text-secondary);">
-                Gambaran singkat hasil analisis beserta contoh komentar yang mewakili sentimen dominan.
-              </p>
-            </div>
-            <div class="flex items-center gap-3">
-              <span id="copy-bab4-feedback" class="text-sm font-semibold" style="color: var(--pos-text);" role="status" aria-live="polite"></span>
-              <button type="button" id="copy-bab4-btn" class="btn-primary">Salin Ringkasan</button>
-            </div>
-          </div>
-
-          {% if representative_comments %}
-            <div class="mb-4">
-              <p class="mt-0 mb-2 text-xs font-bold uppercase tracking-wide" style="color: var(--text-secondary);">
-                Contoh Komentar Representatif (Sentimen Dominan)
-              </p>
-              <div class="flex flex-col gap-2">
-                {% for sample in representative_comments %}
-                  <blockquote class="m-0 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-                      <span class="inline-block rounded-md px-2 py-0.5 text-xs font-bold tone-{{ sample.tone }}">
-                        {{ sample.sentiment }}
-                      </span>
-                      {% if sample.confidence_pct %}
-                        <span class="text-xs font-semibold" style="color: var(--text-secondary);">
-                          Keyakinan {{ sample.confidence_pct }}
-                        </span>
-                      {% endif %}
-                    </div>
-                    <p class="m-0 text-sm" style="color: var(--text-primary);">
-                      &ldquo;{{ sample.text }}&rdquo;
-                    </p>
-                  </blockquote>
-                {% endfor %}
-              </div>
-            </div>
-          {% endif %}
-
-          <div id="bab4-summary-text" class="bab4-box" role="region" aria-label="Ringkasan hasil analisis">{{ job.bab4_summary }}</div>
-        </section>
+        {% include "dashboard/partials/report_tabs.html" %}
       {% endif %}
     {% endif %}
   {% endif %}
@@ -442,10 +432,39 @@
   {% endif %}
   <script>
     document.addEventListener("DOMContentLoaded", function () {
-      var copyBtn = document.getElementById("copy-bab4-btn");
-      var summaryEl = document.getElementById("bab4-summary-text");
+      var tabButtons = Array.prototype.slice.call(document.querySelectorAll(".report-tab[data-tab-target]"));
       var feedbackEl = document.getElementById("copy-bab4-feedback");
-      if (copyBtn && summaryEl) {
+      var copyBtn = document.getElementById("copy-bab4-btn");
+      var activeCopyLabel = "Ringkasan";
+
+      function getActiveCopyElement() {
+        var activePanel = document.querySelector(".report-panel:not([hidden])");
+        if (activePanel) {
+          var src = activePanel.querySelector("[data-copy-source]");
+          if (src) return src;
+        }
+        return document.getElementById("bab4-summary-text");
+      }
+
+      if (tabButtons.length > 0) {
+        tabButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var targetId = btn.getAttribute("data-tab-target");
+            activeCopyLabel = btn.getAttribute("data-copy-label") || "Ringkasan";
+            if (copyBtn) copyBtn.textContent = "Salin " + activeCopyLabel;
+            tabButtons.forEach(function (other) {
+              var isSelected = other === btn;
+              other.classList.toggle("is-active", isSelected);
+              other.setAttribute("aria-selected", isSelected ? "true" : "false");
+              var panel = document.getElementById(other.getAttribute("data-tab-target"));
+              if (panel) panel.hidden = !isSelected;
+            });
+            if (feedbackEl) feedbackEl.textContent = "";
+          });
+        });
+      }
+
+      if (copyBtn) {
         function fallbackCopy(text) {
           var tmp = document.createElement("textarea");
           tmp.value = text;
@@ -459,17 +478,19 @@
         }
 
         copyBtn.addEventListener("click", function () {
-          var text = (summaryEl.value !== undefined ? summaryEl.value : summaryEl.textContent || "").trim();
+          var sourceEl = getActiveCopyElement();
+          if (!sourceEl) return;
+          var text = (sourceEl.value !== undefined ? sourceEl.value : sourceEl.textContent || "").trim();
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () {
-              if (feedbackEl) feedbackEl.textContent = "Ringkasan berhasil disalin.";
+              if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " berhasil disalin.";
             }).catch(function () {
               fallbackCopy(text);
-              if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
+              if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " disalin.";
             });
           } else {
             fallbackCopy(text);
-            if (feedbackEl) feedbackEl.textContent = "Ringkasan disalin.";
+            if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " disalin.";
           }
         });
       }

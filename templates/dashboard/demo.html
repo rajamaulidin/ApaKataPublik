@@ -1,0 +1,545 @@
+{% extends "base.html" %}
+{% load static %}
+{% load socialaccount %}
+
+{% block title %}Contoh Hasil Lengkap (Demo Tanpa Login) | ApaKataPublik{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .demo-banner {
+      background-color: var(--accent-soft);
+      border: 1.5px solid var(--accent-border);
+      border-left: 5px solid var(--accent);
+      border-radius: 16px;
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .metric-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 768px) {
+      .metric-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .metric-grid-3 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .metric-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    @media (min-width: 860px) {
+      .charts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stat-box {
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      min-width: 0;
+    }
+
+    .stat-label {
+      margin: 0 0 4px;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .stat-value {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .keyword-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background-color: var(--bg-cream);
+      border: 1px solid var(--border-warm);
+      font-size: 0.875rem;
+      color: var(--text-primary);
+    }
+
+    .csv-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-warm);
+      border-radius: 12px;
+      background-color: var(--bg-cream);
+    }
+
+    .csv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+
+    .csv-table th,
+    .csv-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-warm);
+      vertical-align: top;
+    }
+
+    .csv-table th {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .csv-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .bab4-box {
+      width: 100%;
+      padding: 16px 18px;
+      border: 1px solid var(--border-warm);
+      border-radius: 12px;
+      background-color: var(--bg-cream);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.7;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .report-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    .report-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-warm);
+      background-color: var(--bg-cream);
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      font-weight: 700;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .report-tab:hover {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .report-tab.is-active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="mb-5">
+    <a href="{% url 'dashboard:home' %}" class="btn-back">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Kembali ke Beranda</span>
+    </a>
+  </div>
+
+  <section class="demo-banner" role="region" aria-label="Pemberitahuan mode demo">
+    <div class="min-w-0 flex-1">
+      <p class="mt-0 mb-1 text-xs font-extrabold uppercase tracking-wide" style="color: var(--accent-hover);">
+        Mode Pratinjau Publik &middot; Tanpa Login
+      </p>
+      <p class="m-0 text-sm sm:text-base font-semibold" style="color: var(--text-primary);">
+        Ini adalah contoh lengkap hasil analisis ApaKataPublik (statistik pembersihan, grafik interaktif, Word Cloud 300 DPI, pratinjau CSV, hingga Draf Skripsi Bab III &amp; IV).
+      </p>
+    </div>
+    {% if request.user.is_authenticated %}
+      <a href="{% url 'dashboard:home' %}" class="btn-primary">Mulai Analisis Baru</a>
+    {% else %}
+      <form method="post" action="{% provider_login_url 'google' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary">Coba 1x Gratis dengan Google</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="card card-elevated mb-6" aria-labelledby="demo-title">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 flex-1">
+        <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
+          {{ platform_label }} &middot; Contoh Output Paket Kredit (maks 5.000 komentar)
+        </p>
+        <h1 id="demo-title" class="mt-0 mb-2 text-2xl font-extrabold break-words" style="color: var(--text-primary);">
+          {{ source_title }}
+        </h1>
+        <p class="m-0 text-sm" style="color: var(--text-secondary);">
+          Dataset ilustrasi sintetis untuk memperlihatkan struktur keluaran aktual yang akan Anda peroleh saat menganalisis tautan YouTube atau Google Play Store milik Anda sendiri.
+        </p>
+      </div>
+      <div class="text-sm" style="color: var(--text-secondary);">
+        <p class="m-0"><strong>Urutan:</strong> {{ sort_order_label }}</p>
+        <p class="mt-1 mb-0"><strong>Status:</strong> Selesai (Demo)</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="cleaning-heading">
+    <h2 id="cleaning-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+      Statistik Pembersihan Data (Preprocessing)
+    </h2>
+    <div class="metric-grid-4">
+      <div class="stat-box">
+        <p class="stat-label">Komentar Mentah Ditarik</p>
+        <p class="stat-value">{{ raw_count_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Duplikat Dibuang</p>
+        <p class="stat-value">{{ dup_removed_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Kosong / Noise Dibuang</p>
+        <p class="stat-value">{{ empty_removed_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Data Bersih Dianalisis</p>
+        <p class="stat-value">{{ clean_count_display }}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="sentiment-heading">
+    <h2 id="sentiment-heading" class="mt-0 mb-4 text-lg font-extrabold" style="color: var(--text-primary);">
+      Ringkasan Hasil Klasifikasi Sentimen
+    </h2>
+    <div class="metric-grid-3 mb-6">
+      {% for item in sentiment_cards %}
+        <div class="rounded-xl p-4 tone-{{ item.tone }}">
+          <p class="m-0 text-sm font-bold">{{ item.label }}</p>
+          <p class="mt-1 mb-0 text-2xl font-extrabold">{{ item.count_display }} komentar</p>
+          <p class="mt-1 mb-0 text-sm font-semibold">{{ item.pct_display }} dari data bersih</p>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="charts-grid">
+      <div class="stat-box">
+        <h3 class="mt-0 mb-3 text-base font-bold" style="color: var(--text-primary);">
+          Jumlah Komentar per Kategori Sentimen
+        </h3>
+        <div style="position: relative; height: 280px;">
+          <canvas id="sentiment-bar-chart" aria-label="Grafik batang distribusi sentimen demo"></canvas>
+        </div>
+      </div>
+      <div class="stat-box">
+        <h3 class="mt-0 mb-3 text-base font-bold" style="color: var(--text-primary);">
+          Proporsi Persentase Sentimen (%)
+        </h3>
+        <div style="position: relative; height: 280px;">
+          <canvas id="sentiment-doughnut-chart" aria-label="Grafik donat persentase sentimen demo"></canvas>
+        </div>
+      </div>
+    </div>
+    {{ chart_payload|json_script:"sentiment-chart-data" }}
+  </section>
+
+  <section class="card mb-6" aria-labelledby="eval-heading">
+    <h2 id="eval-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
+      Metrik Evaluasi Model &amp; Panduan Non-IT
+    </h2>
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Pelabelan dilakukan dengan model <code>{{ benchmark_model }}</code> menggunakan teks Bahasa Indonesia yang sudah dibersihkan dan dinormalisasi (tanpa pemotongan kata dasar agar makna negasi seperti &ldquo;tidak bagus&rdquo; tetap terbaca).
+    </p>
+
+    <div class="metric-grid-4 mb-4">
+      <div class="stat-box">
+        <p class="stat-label">Benchmark Accuracy ({{ benchmark_dataset }})</p>
+        <p class="stat-value">{{ benchmark_accuracy_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Benchmark F1-Macro ({{ benchmark_dataset }})</p>
+        <p class="stat-value">{{ benchmark_f1_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Rata-rata Confidence Score Demo Ini</p>
+        <p class="stat-value">{{ avg_confidence_pct_display }}</p>
+        <p class="mt-1 mb-0 text-xs" style="color: var(--text-secondary);">Skor mentah: {{ avg_confidence_score_display }}</p>
+      </div>
+      <div class="stat-box">
+        <p class="stat-label">Prediksi Keyakinan Tinggi (&ge; 0,80)</p>
+        <p class="stat-value">{{ high_confidence_ratio_display }}</p>
+      </div>
+    </div>
+
+    <div class="rounded-xl p-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
+      <p class="m-0 text-sm font-bold" style="color: var(--accent-hover);">
+        Cara Membaca Angka Ini
+      </p>
+      <p class="mt-1 mb-0 text-sm" style="color: var(--text-primary);">
+        Skor <strong>{{ benchmark_accuracy_display }} Accuracy</strong> dan <strong>{{ benchmark_f1_display }} F1-Macro</strong> berasal dari pengujian resmi model pada dataset acuan <strong>{{ benchmark_dataset }}</strong>. Untuk komentar baru yang belum memiliki label manual, keandalan prediksi dipantau melalui rata-rata <em>confidence score</em> ({{ avg_confidence_pct_display }}) dan porsi prediksi berkeyakinan tinggi ({{ high_confidence_ratio_display }}).
+      </p>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="keywords-heading">
+    <h2 id="keywords-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
+      Kata Kunci Paling Sering Muncul (Setelah Pembersihan &amp; Stemming)
+    </h2>
+    <div class="flex flex-wrap gap-2">
+      {% for kw in top_keywords %}
+        <span class="keyword-chip">
+          <strong>{{ kw.word }}</strong>
+          <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+        </span>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="assets-heading">
+    <h2 id="assets-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
+      Pratinjau Gambar PNG (300 DPI) &amp; Struktur Tabel CSV
+    </h2>
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Pada setiap analisis asli, Anda dapat mengunduh 3 berkas CSV UTF-8 (<code>raw.csv</code>, <code>clean.csv</code>, <code>labeled.csv</code>) serta 2 gambar PNG 300 DPI berikut secara langsung.
+    </p>
+
+    <div class="charts-grid mb-6">
+      <figure class="m-0 stat-box">
+        <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+          Contoh Grafik Distribusi PNG (300 DPI)
+        </figcaption>
+        <img
+          src="{% static 'dashboard/demo/chart_distribution.png' %}"
+          alt="Contoh grafik distribusi sentimen PNG 300 DPI"
+          width="850"
+          height="520"
+          class="w-full h-auto rounded-lg"
+        />
+      </figure>
+      <figure class="m-0 stat-box">
+        <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+          Contoh Word Cloud PNG (300 DPI)
+        </figcaption>
+        <img
+          src="{% static 'dashboard/demo/wordcloud.png' %}"
+          alt="Contoh Word Cloud kata kunci dominan PNG 300 DPI"
+          width="1000"
+          height="563"
+          class="w-full h-auto rounded-lg"
+        />
+      </figure>
+    </div>
+
+    <h3 class="mt-0 mb-2 text-base font-bold" style="color: var(--text-primary);">
+      Contoh Isi Berkas <code>labeled.csv</code> (5 Baris Pertama)
+    </h3>
+    <div class="csv-table-wrap">
+      <table class="csv-table">
+        <thead>
+          <tr>
+            <th>comment_id</th>
+            <th>text_raw</th>
+            <th>text_normalized</th>
+            <th>sentiment</th>
+            <th>confidence_score</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in csv_preview_rows %}
+            <tr>
+              <td><code>{{ row.comment_id }}</code></td>
+              <td>{{ row.text_raw }}</td>
+              <td>{{ row.text_normalized }}</td>
+              <td>
+                <span class="inline-block rounded-md px-2 py-0.5 text-xs font-bold tone-{{ row.tone }}">
+                  {{ row.sentiment }}
+                </span>
+              </td>
+              <td>{{ row.confidence_score }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="mb-6">
+    {% include "dashboard/partials/report_tabs.html" %}
+  </div>
+
+  <section class="card card-elevated text-center" style="background-color: var(--accent-soft); border-color: var(--accent-border);" aria-labelledby="demo-cta-heading">
+    <h2 id="demo-cta-heading" class="mt-0 mb-2 text-xl font-extrabold" style="color: var(--text-primary);">
+      Siap Menganalisis Tautan YouTube atau Google Play Store Anda Sendiri?
+    </h2>
+    <p class="mt-0 mb-5 text-sm max-w-2xl mx-auto" style="color: var(--text-secondary);">
+      Masuk dengan Google dan langsung dapatkan <strong>1x percobaan gratis (hingga 500 komentar)</strong>. Butuh data lebih besar hingga 5.000 komentar? Tambah kredit kapan saja lewat QRIS tanpa langganan bulanan.
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-3">
+      {% if request.user.is_authenticated %}
+        <a href="{% url 'dashboard:home' %}" class="btn-primary">Buka Studio Analisis</a>
+        <a href="{% url 'billing:pricing' %}" class="btn-secondary">Lihat Paket Kredit</a>
+      {% else %}
+        <form method="post" action="{% provider_login_url 'google' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-primary">Coba 1x Gratis dengan Google</button>
+        </form>
+        <a href="{% url 'dashboard:home' %}#paket" class="btn-secondary">Lihat Paket Kredit</a>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      var tabButtons = Array.prototype.slice.call(document.querySelectorAll(".report-tab[data-tab-target]"));
+      var feedbackEl = document.getElementById("copy-bab4-feedback");
+      var copyBtn = document.getElementById("copy-bab4-btn");
+      var activeCopyLabel = "Ringkasan";
+
+      function getActiveCopyElement() {
+        var activePanel = document.querySelector(".report-panel:not([hidden])");
+        if (activePanel) {
+          var src = activePanel.querySelector("[data-copy-source]");
+          if (src) return src;
+        }
+        return document.getElementById("bab4-summary-text");
+      }
+
+      if (tabButtons.length > 0) {
+        tabButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            activeCopyLabel = btn.getAttribute("data-copy-label") || "Ringkasan";
+            if (copyBtn) copyBtn.textContent = "Salin " + activeCopyLabel;
+            tabButtons.forEach(function (other) {
+              var isSelected = other === btn;
+              other.classList.toggle("is-active", isSelected);
+              other.setAttribute("aria-selected", isSelected ? "true" : "false");
+              var panel = document.getElementById(other.getAttribute("data-tab-target"));
+              if (panel) panel.hidden = !isSelected;
+            });
+            if (feedbackEl) feedbackEl.textContent = "";
+          });
+        });
+      }
+
+      if (copyBtn) {
+        function fallbackCopy(text) {
+          var tmp = document.createElement("textarea");
+          tmp.value = text;
+          tmp.setAttribute("readonly", "");
+          tmp.style.position = "fixed";
+          tmp.style.opacity = "0";
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          document.body.removeChild(tmp);
+        }
+
+        copyBtn.addEventListener("click", function () {
+          var sourceEl = getActiveCopyElement();
+          if (!sourceEl) return;
+          var text = (sourceEl.value !== undefined ? sourceEl.value : sourceEl.textContent || "").trim();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " berhasil disalin.";
+            }).catch(function () {
+              fallbackCopy(text);
+              if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " disalin.";
+            });
+          } else {
+            fallbackCopy(text);
+            if (feedbackEl) feedbackEl.textContent = activeCopyLabel + " disalin.";
+          }
+        });
+      }
+
+      var dataEl = document.getElementById("sentiment-chart-data");
+      if (dataEl && typeof Chart !== "undefined") {
+        var payload = JSON.parse(dataEl.textContent);
+        var barCanvas = document.getElementById("sentiment-bar-chart");
+        if (barCanvas) {
+          new Chart(barCanvas, {
+            type: "bar",
+            data: {
+              labels: payload.labels,
+              datasets: [{
+                label: "Jumlah Komentar",
+                data: payload.counts,
+                backgroundColor: payload.colors,
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+          });
+        }
+
+        var doughnutCanvas = document.getElementById("sentiment-doughnut-chart");
+        if (doughnutCanvas) {
+          new Chart(doughnutCanvas, {
+            type: "doughnut",
+            data: {
+              labels: payload.labels,
+              datasets: [{
+                data: payload.percentages,
+                backgroundColor: payload.colors,
+                borderWidth: 2,
+                borderColor: "#FFFFFF"
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: "bottom" }
+              }
+            }
+          });
+        }
+      }
+    });
+  </script>
+{% endblock %}

@@ -383,6 +383,10 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
     assert "89,12%" in html or "0.8912" in html
     assert "Ringkasan hasil analisis sentimen siap salin." in html
     assert "Salin Ringkasan" in html
+    assert "Draf Bab III (Metodologi)" in html
+    assert "Draf Bab IV (Hasil &amp; Pembahasan)" in html
+    assert "Wilie" in html
+    assert "Adriani" in html
     assert "Kebijakannya sangat bermanfaat bagi masyarakat luas." in html
     assert "Ringkasan Hasil Siap Salin (Bab 4)" not in html
     assert f"/jobs/{job.id}/download/labeled_csv/" in html
@@ -851,4 +855,84 @@ def test_admin_and_superadmin_get_unlimited_quota_in_ui_and_job_creation(client,
 
     admin.refresh_from_db()
     assert admin.credit_balance == 0
+
+
+@pytest.mark.django_db
+def test_public_demo_page_and_thesis_drafts_without_login(client):
+    from analyzer.thesis import build_thesis_drafts
+
+    # Landing page links to /demo/ and reflects updated 9K / 25K / 75K prices
+    landing_html = client.get("/").content.decode("utf-8")
+    assert 'href="/demo/"' in landing_html
+    assert "9.000" in landing_html
+    assert "25.000" in landing_html
+    assert "75.000" in landing_html
+    assert "doku" not in landing_html.lower()
+    assert "harga" not in landing_html.lower()
+
+    # /demo/ is accessible without login and renders full preview + Bab III & IV tabs
+    demo_resp = client.get("/demo/")
+    assert demo_resp.status_code == 200
+    demo_html = demo_resp.content.decode("utf-8")
+    assert "Mode Pratinjau Publik" in demo_html
+    assert "Draf Bab III (Metodologi)" in demo_html
+    assert "Draf Bab IV (Hasil &amp; Pembahasan)" in demo_html
+    assert "Wilie" in demo_html
+    assert "Adriani" in demo_html
+    assert "Liu, B. (2012)" in demo_html
+    assert "Wongso, W. (2020)" in demo_html
+    assert "labeled.csv" in demo_html
+    assert "dashboard/demo/chart_distribution.png" in demo_html
+    assert "dashboard/demo/wordcloud.png" in demo_html
+    assert "doku" not in demo_html.lower()
+
+    # Login page also links to /demo/
+    login_html = client.get("/accounts/login/").content.decode("utf-8")
+    assert 'href="/demo/"' in login_html
+
+    # Direct unit test of thesis draft generator for YouTube + zero-clean edge case
+    yt_drafts = build_thesis_drafts(
+        platform="YOUTUBE",
+        source_title="Debat Kebijakan Publik 2026",
+        source_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        sort_order="NEWEST",
+        raw_count=1000,
+        duplicate_removed_count=20,
+        empty_removed_count=30,
+        clean_count=950,
+        counts={"Positif": 200, "Netral": 150, "Negatif": 600},
+        percentages={"Positif": 21.05, "Netral": 15.79, "Negatif": 63.16},
+        avg_confidence=0.895,
+        high_confidence_ratio=84.2,
+        top_keywords=[("kebijakan", 180), ("masyarakat", 120)],
+        representative_comments=[
+            {"sentiment": "Negatif", "text": "Kebijakan ini memberatkan masyarakat kecil.", "confidence_score": 0.96}
+        ],
+    )
+    assert "BAB III" in yt_drafts["bab3"]
+    assert "YouTube Data API v3" in yt_drafts["bab3"]
+    assert "BAB IV" in yt_drafts["bab4"]
+    assert "600 komentar (63,16%)" in yt_drafts["bab4"]
+    assert "Kebijakan ini memberatkan masyarakat kecil." in yt_drafts["bab4"]
+    assert "DAFTAR PUSTAKA (Format APA Edisi ke-7)" in yt_drafts["bab3"]
+    assert "DAFTAR PUSTAKA (Format APA Edisi ke-7)" in yt_drafts["bab4"]
+
+    zero_drafts = build_thesis_drafts(
+        platform="PLAYSTORE",
+        source_title="Aplikasi Kosong",
+        source_url="",
+        sort_order="RELEVANT",
+        raw_count=15,
+        duplicate_removed_count=5,
+        empty_removed_count=10,
+        clean_count=0,
+        counts=None,
+        percentages=None,
+        avg_confidence=None,
+        high_confidence_ratio=None,
+        top_keywords=[],
+        representative_comments=[],
+    )
+    assert "0 komentar bersih" in zero_drafts["bab4"]
+
 

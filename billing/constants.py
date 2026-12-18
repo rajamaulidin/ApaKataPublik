@@ -14,7 +14,7 @@ PACKAGES = {
     "CREDIT_1": {
         "code": "CREDIT_1",
         "name": "1x Kredit Analisis",
-        "amount_idr": 5000,
+        "amount_idr": 9000,
         "credits": 1,
         "duration_days": 0,
         "max_comments": 5000,
@@ -23,7 +23,7 @@ PACKAGES = {
     "RISET_5": {
         "code": "RISET_5",
         "name": "Paket Riset (5x Kredit)",
-        "amount_idr": 20000,
+        "amount_idr": 25000,
         "credits": 5,
         "duration_days": 0,
         "max_comments": 5000,
@@ -32,7 +32,7 @@ PACKAGES = {
     "PRO_20": {
         "code": "PRO_20",
         "name": "Paket Pro (20x Kredit)",
-        "amount_idr": 60000,
+        "amount_idr": 75000,
         "credits": 20,
         "duration_days": 0,
         "max_comments": 5000,

@@ -124,14 +124,14 @@ def test_checkout_create_calls_doku_qris_only_and_redirects(client):
 
     order = PaymentOrder.objects.get(user=user)
     assert order.package_code == "CREDIT_1"
-    assert order.amount_idr == 5000
+    assert order.amount_idr == 9000
     assert order.status == PaymentOrder.Status.PENDING
     assert order.payment_url == checkout_url
 
     assert len(responses.calls) == 1
     sent_req = responses.calls[0].request
     sent_payload = json.loads(sent_req.body.decode("utf-8"))
-    assert sent_payload["order"]["amount"] == 5000
+    assert sent_payload["order"]["amount"] == 9000
     assert sent_payload["order"]["invoice_number"] == order.invoice_number
     assert sent_payload["payment"]["payment_due_date"] == 30
     assert sent_payload["payment"]["payment_method_types"] == ["QRIS"]
@@ -394,9 +394,9 @@ def test_langganan_page_shows_qris_only_without_doku_mention(client):
     html = resp.content.decode("utf-8")
     assert "Langganan" in html
     assert "QRIS" in html
-    assert "5.000" in html
-    assert "20.000" in html
-    assert "60.000" in html
+    assert "9.000" in html
+    assert "25.000" in html
+    assert "75.000" in html
     assert "AKP-HIST-001" in html
     assert "doku" not in html.lower()
     assert "harga" not in html.lower()
@@ -821,11 +821,11 @@ def test_bundle_packages_riset_and_pro_credit_settlement_and_legacy_checkout_404
         user=user,
         invoice_number="AKP-RISET-01",
         package_code="RISET_5",
-        amount_idr=20000,
+        amount_idr=25000,
     )
     raw_r, hdr_r = _sign_webhook(
         {
-            "order": {"invoice_number": riset_order.invoice_number, "amount": 20000},
+            "order": {"invoice_number": riset_order.invoice_number, "amount": 25000},
             "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
         },
         secret_key="SK-TEST",
@@ -837,11 +837,11 @@ def test_bundle_packages_riset_and_pro_credit_settlement_and_legacy_checkout_404
         user=user,
         invoice_number="AKP-PRO-01",
         package_code="PRO_20",
-        amount_idr=60000,
+        amount_idr=75000,
     )
     raw_p, hdr_p = _sign_webhook(
         {
-            "order": {"invoice_number": pro_order.invoice_number, "amount": 60000},
+            "order": {"invoice_number": pro_order.invoice_number, "amount": 75000},
             "transaction": {"status": "SUCCESS", "payment_channel": "QRIS"},
         },
         secret_key="SK-TEST",

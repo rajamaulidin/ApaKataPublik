@@ -6,6 +6,7 @@ app_name = "dashboard"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("demo/", views.demo_preview, name="demo"),
     path("validate/", views.validate_url, name="validate_url"),
     path("jobs/create/", views.create_job, name="create_job"),
     path("jobs/<uuid:job_id>/", views.job_detail, name="job_detail"),

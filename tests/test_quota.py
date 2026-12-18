@@ -18,19 +18,19 @@ def test_billing_constants_match_spec():
     assert {"CREDIT_1", "RISET_5", "PRO_20", "WEEKLY", "MONTHLY"}.issubset(set(PACKAGES.keys()))
 
     assert PACKAGES["CREDIT_1"]["code"] == "CREDIT_1"
-    assert PACKAGES["CREDIT_1"]["amount_idr"] == 5000
+    assert PACKAGES["CREDIT_1"]["amount_idr"] == 9000
     assert PACKAGES["CREDIT_1"]["credits"] == 1
     assert PACKAGES["CREDIT_1"]["duration_days"] == 0
     assert PACKAGES["CREDIT_1"]["max_comments"] == 5000
 
     assert PACKAGES["RISET_5"]["code"] == "RISET_5"
-    assert PACKAGES["RISET_5"]["amount_idr"] == 20000
+    assert PACKAGES["RISET_5"]["amount_idr"] == 25000
     assert PACKAGES["RISET_5"]["credits"] == 5
     assert PACKAGES["RISET_5"]["duration_days"] == 0
     assert PACKAGES["RISET_5"]["max_comments"] == 5000
 
     assert PACKAGES["PRO_20"]["code"] == "PRO_20"
-    assert PACKAGES["PRO_20"]["amount_idr"] == 60000
+    assert PACKAGES["PRO_20"]["amount_idr"] == 75000
     assert PACKAGES["PRO_20"]["credits"] == 20
     assert PACKAGES["PRO_20"]["duration_days"] == 0
     assert PACKAGES["PRO_20"]["max_comments"] == 5000
