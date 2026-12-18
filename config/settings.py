@@ -219,6 +219,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "analyzer.tasks.recover_stale_jobs",
         "schedule": crontab(minute="*/15"),
     },
+    "expire-pending-payment-orders": {
+        "task": "billing.tasks.expire_pending_orders",
+        "schedule": crontab(minute="*/15"),
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

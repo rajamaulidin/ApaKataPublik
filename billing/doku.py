@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from billing.constants import PACKAGES
+from billing.constants import PACKAGES, PAYMENT_DUE_MINUTES
 from billing.models import CreditLedger, PaymentOrder
 
 DOKU_CHECKOUT_PATH = "/checkout/v1/payment"
@@ -120,7 +120,7 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
             ],
         },
         "payment": {
-            "payment_due_date": 60,
+            "payment_due_date": PAYMENT_DUE_MINUTES,
             "payment_method_types": ["QRIS"],
         },
         "customer": {

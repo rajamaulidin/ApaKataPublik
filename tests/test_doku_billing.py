@@ -133,7 +133,7 @@ def test_checkout_create_calls_doku_qris_only_and_redirects(client):
     sent_payload = json.loads(sent_req.body.decode("utf-8"))
     assert sent_payload["order"]["amount"] == 5000
     assert sent_payload["order"]["invoice_number"] == order.invoice_number
-    assert sent_payload["payment"]["payment_due_date"] == 60
+    assert sent_payload["payment"]["payment_due_date"] == 30
     assert sent_payload["payment"]["payment_method_types"] == ["QRIS"]
     assert verify_doku_signature(
         sent_req.headers,
@@ -754,4 +754,53 @@ def test_local_qris_simulation_flow_and_production_lock(client):
             assert client.get(f"/billing/simulate/{order.invoice_number}/").status_code == 404
     finally:
         cache.clear()
+
+
+@pytest.mark.django_db
+def test_expire_pending_orders_marks_only_stale_pending_orders_and_is_scheduled():
+    from billing.models import PaymentOrder
+    from billing.tasks import expire_pending_orders
+
+    user = get_user_model().objects.create_user(username="exp_task_user", email="exptask@example.com")
+    stale_pending = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-STALE-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+        status=PaymentOrder.Status.PENDING,
+    )
+    PaymentOrder.objects.filter(pk=stale_pending.pk).update(
+        created_at=timezone.now() - timedelta(minutes=40)
+    )
+
+    fresh_pending = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-FRESH-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+        status=PaymentOrder.Status.PENDING,
+    )
+    paid_old = PaymentOrder.objects.create(
+        user=user,
+        invoice_number="AKP-PAID-01",
+        package_code="CREDIT_1",
+        amount_idr=5000,
+        status=PaymentOrder.Status.PAID,
+    )
+    PaymentOrder.objects.filter(pk=paid_old.pk).update(
+        created_at=timezone.now() - timedelta(minutes=120)
+    )
+
+    expired_count = expire_pending_orders()
+    assert expired_count == 1
+
+    stale_pending.refresh_from_db()
+    fresh_pending.refresh_from_db()
+    paid_old.refresh_from_db()
+    assert stale_pending.status == PaymentOrder.Status.EXPIRED
+    assert fresh_pending.status == PaymentOrder.Status.PENDING
+    assert paid_old.status == PaymentOrder.Status.PAID
+
+    beat_tasks = [entry.get("task") for entry in settings.CELERY_BEAT_SCHEDULE.values()]
+    assert "billing.tasks.expire_pending_orders" in beat_tasks
 
