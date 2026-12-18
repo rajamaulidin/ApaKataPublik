@@ -297,5 +297,17 @@ def test_docker_compose_and_env_example_production_hardening():
     prod_body = "\n".join(prod_non_comment_lines)
     assert ".:/app" not in prod_body
     assert "DJANGO_DEBUG: \"False\"" in prod_body
+    assert "caddy:" in prod_body
+    assert "443:443" in prod_body
+    assert "ports: !override []" in prod_body
+
+    caddyfile_path = root / "Caddyfile"
+    assert caddyfile_path.is_file()
+    caddyfile_text = caddyfile_path.read_text(encoding="utf-8")
+    assert "APP_DOMAIN" in caddyfile_text
+    assert "reverse_proxy web:8000" in caddyfile_text
+
+    assert (root / "docs" / "DEPLOY_VPS.md").is_file()
+    assert "APP_DOMAIN=" in env_example
 
 

@@ -1,10 +1,28 @@
-# Production override: removes host source bind-mounts (.:/app) so containers
-# run strictly from the immutable built image and keep image-built staticfiles.
+# Production override:
+# - Removes host source bind-mounts so containers run from the immutable built image.
+# - Closes direct host port 8000 on `web` and exposes HTTPS/HTTP exclusively via Caddy.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 services:
+  caddy:
+    image: caddy:2.9-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env, e.g. apakatapublik.id}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
   web:
+    ports: !override []
     environment:
       DJANGO_DEBUG: "False"
       LOCAL_PAYMENT_SIMULATION: "False"
@@ -33,3 +51,7 @@ services:
 
   redis:
     restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

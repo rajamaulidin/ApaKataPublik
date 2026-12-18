@@ -1,0 +1,15 @@
+# Automatic HTTPS reverse proxy for ApaKataPublik (Let's Encrypt via Caddy).
+# Set APP_DOMAIN in production .env (e.g. APP_DOMAIN=apakatapublik.id).
+
+{$APP_DOMAIN:localhost} {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    reverse_proxy web:8000
+}
