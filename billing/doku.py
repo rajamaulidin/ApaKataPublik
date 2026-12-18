@@ -4,8 +4,9 @@ import hmac
 import json
 import uuid
 from collections.abc import Mapping
-from datetime import timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
+from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
@@ -17,6 +18,34 @@ from billing.constants import PACKAGES, PAYMENT_DUE_MINUTES
 from billing.models import CreditLedger, PaymentOrder
 
 DOKU_CHECKOUT_PATH = "/checkout/v1/payment"
+ALLOWED_DOKU_ROOT_DOMAIN = "doku.com"
+
+
+def _validate_doku_payment_url(payment_url: str) -> str:
+    """Ensure DOKU checkout redirect URL uses HTTPS on an official doku.com host."""
+    cleaned = payment_url.strip()
+    parsed = urlparse(cleaned)
+    hostname = (parsed.hostname or "").lower()
+    if parsed.scheme.lower() != "https":
+        raise DokuError("DOKU Checkout payment.url must use https://")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise DokuError("DOKU Checkout payment.url contains forbidden credentials")
+    if hostname != ALLOWED_DOKU_ROOT_DOMAIN and not hostname.endswith(f".{ALLOWED_DOKU_ROOT_DOMAIN}"):
+        raise DokuError("DOKU Checkout payment.url host is outside doku.com")
+    return cleaned
+
+
+def _parse_iso_timestamp(raw_ts: str) -> datetime | None:
+    try:
+        cleaned = raw_ts.strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(cleaned)
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=dt_timezone.utc)
+        return parsed.astimezone(dt_timezone.utc)
+    except (ValueError, TypeError):
+        return None
 
 
 class DokuError(Exception):
@@ -54,8 +83,9 @@ def verify_doku_signature(
     request_target: str,
     secret_key: str,
     expected_client_id: str | None = None,
+    max_age_seconds: int | None = None,
 ) -> bool:
-    """Verify incoming DOKU Client-Id and HMAC-SHA256 signature using constant-time comparison."""
+    """Verify incoming DOKU Client-Id, optional timestamp freshness, and HMAC-SHA256 signature."""
     if not secret_key:
         return False
 
@@ -67,6 +97,14 @@ def verify_doku_signature(
 
     if not all((client_id, request_id, request_timestamp, provided_signature)):
         return False
+
+    if max_age_seconds is not None:
+        parsed_ts = _parse_iso_timestamp(str(request_timestamp))
+        if parsed_ts is None:
+            return False
+        age = abs((timezone.now().astimezone(dt_timezone.utc) - parsed_ts).total_seconds())
+        if age > max_age_seconds:
+            return False
 
     if expected_client_id:
         try:
@@ -175,9 +213,10 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
     if not isinstance(payment_url, str) or not payment_url.strip():
         raise DokuError("DOKU Checkout response did not include payment.url")
 
-    order.payment_url = payment_url
+    validated_url = _validate_doku_payment_url(payment_url)
+    order.payment_url = validated_url
     order.save(update_fields=["payment_url"])
-    return payment_url
+    return validated_url
 
 
 def settle_webhook_notification(

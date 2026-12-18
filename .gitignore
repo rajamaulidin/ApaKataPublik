@@ -8,6 +8,7 @@ venv/
 # Worktrees & tooling state
 .worktrees/
 .superpowers/
+anti-slop/
 
 # Python artifacts
 __pycache__/

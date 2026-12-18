@@ -16,14 +16,15 @@ from django.test import override_settings
 from django.utils import timezone
 
 
-def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST", request_id: str = "req-123", timestamp: str = "2026-12-16T10:00:00Z", target: str = "/billing/webhooks/doku/") -> tuple[bytes, dict[str, str]]:
+def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST", request_id: str = "req-123", timestamp: str | None = None, target: str = "/billing/webhooks/doku/") -> tuple[bytes, dict[str, str]]:
     from billing.doku import generate_doku_signature
 
+    resolved_ts = timestamp or timezone.now().astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     raw_body = json.dumps(body_dict, separators=(",", ":")).encode("utf-8")
     _, signature = generate_doku_signature(
         client_id=client_id,
         request_id=request_id,
-        request_timestamp=timestamp,
+        request_timestamp=resolved_ts,
         request_target=target,
         raw_body=raw_body,
         secret_key=secret_key,
@@ -31,7 +32,7 @@ def _sign_webhook(body_dict: dict, secret_key: str, client_id: str = "MCH-TEST",
     headers = {
         "HTTP_CLIENT_ID": client_id,
         "HTTP_REQUEST_ID": request_id,
-        "HTTP_REQUEST_TIMESTAMP": timestamp,
+        "HTTP_REQUEST_TIMESTAMP": resolved_ts,
         "HTTP_SIGNATURE": signature,
     }
     return raw_body, headers
@@ -910,4 +911,54 @@ def test_admin_conversion_analytics_access_and_metrics(client):
     assert "Statistik Konversi" in html
     assert "50,00%" in html
     assert "85.000" in html
+
+
+@pytest.mark.django_db
+@override_settings(
+    DOKU_CLIENT_ID="MCH-TEST",
+    DOKU_SECRET_KEY="SK-TEST",
+    DOKU_BASE_URL="https://api-sandbox.doku.com",
+)
+@responses.activate
+def test_doku_checkout_rejects_untrusted_redirect_host_and_stale_webhook_in_prod(client):
+    from billing.doku import verify_doku_signature
+    from billing.models import PaymentOrder
+
+    user = get_user_model().objects.create_user(username="sec_buyer", email="sec@example.com")
+    client.force_login(user)
+
+    responses.add(
+        responses.POST,
+        "https://api-sandbox.doku.com/checkout/v1/payment",
+        json={"response": {"payment": {"url": "https://evil.example.com/phish"}}},
+        status=200,
+    )
+
+    resp = client.post("/billing/checkout/CREDIT_1/")
+    assert resp.status_code == 302
+    assert resp["Location"] == "/langganan/"
+    order = PaymentOrder.objects.get(user=user)
+    assert order.status == PaymentOrder.Status.FAILED
+
+    # Stale timestamp must fail when max_age_seconds is enforced
+    raw_body, headers = _sign_webhook(
+        {"order": {"invoice_number": order.invoice_number, "amount": 9000}, "transaction": {"status": "SUCCESS"}},
+        secret_key="SK-TEST",
+        timestamp="2020-01-01T00:00:00Z",
+    )
+    plain_headers = {
+        "Client-Id": headers["HTTP_CLIENT_ID"],
+        "Request-Id": headers["HTTP_REQUEST_ID"],
+        "Request-Timestamp": headers["HTTP_REQUEST_TIMESTAMP"],
+        "Signature": headers["HTTP_SIGNATURE"],
+    }
+    assert verify_doku_signature(
+        plain_headers,
+        raw_body,
+        "/billing/webhooks/doku/",
+        "SK-TEST",
+        expected_client_id="MCH-TEST",
+        max_age_seconds=900,
+    ) is False
+
 

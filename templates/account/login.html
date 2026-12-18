@@ -1,6 +1,6 @@
 {% extends "account/base_auth.html" %}
 
-{% block page_title %}Masuk — ApaKataPublik{% endblock %}
+{% block page_title %}Masuk | ApaKataPublik{% endblock %}
 
 {% block brand_tagline %}
   <p class="brand-tag">Studio Analisis Sentimen YouTube &amp; Google Play Store</p>
@@ -13,10 +13,10 @@
 {% endblock %}
 
 {% block auth_after_cta %}
-  <p class="footnote" style="margin-bottom: 10px;">
+  <p class="footnote" style="margin-bottom: 6px;">
     Ingin melihat keluaran terlebih dahulu?
-    <a href="{% url 'dashboard:demo' %}" style="color: #9A3412; font-weight: 700; text-decoration: underline;">
-      Lihat contoh hasil lengkap tanpa login
+    <a href="{% url 'dashboard:demo' %}" style="display: inline-flex; align-items: center; min-height: 44px; padding: 6px 8px; color: #9A3412; font-weight: 700; text-decoration: underline;">
+      Lihat contoh hasil tanpa login
     </a>
   </p>
   <p class="footnote">

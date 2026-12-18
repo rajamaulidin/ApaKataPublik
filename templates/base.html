@@ -1,18 +1,20 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="{% url 'favicon' %}" />
   <title>{% block title %}ApaKataPublik | Studio Analisis Sentimen{% endblock %}</title>
-  <script src="https://cdn.tailwindcss.com" defer></script>
-  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <link rel="stylesheet" href="{% static 'dashboard/css/utilities.css' %}" />
+  <script src="{% static 'dashboard/vendor/htmx-2.0.4.min.js' %}" defer></script>
   <style>
     :root {
       --bg-cream: #FFFBF2;
       --bg-card: #FFFFFF;
       --bg-subtle: #F7F1E5;
       --border-warm: #E7E0D3;
+      --border-control: #8C8270;
+      --border-control-hover: #6E6556;
       --accent: #C2410C;
       --accent-hover: #9A3412;
       --accent-soft: #FFF7ED;
@@ -50,7 +52,7 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background-color: var(--bg-cream);
       color: var(--text-primary);
       line-height: 1.6;
@@ -134,7 +136,7 @@
       min-height: 44px;
       min-width: 44px;
       padding: 8px 14px;
-      border: 1px solid var(--border-warm);
+      border: 1.5px solid var(--border-control);
       border-radius: 10px;
       background-color: var(--bg-card);
       color: var(--text-primary);
@@ -207,17 +209,18 @@
     .btn-logout {
       min-height: 44px;
       padding: 8px 14px;
-      border: 1px solid var(--border-warm);
+      border: 1.5px solid var(--border-control);
       border-radius: 10px;
       background-color: var(--bg-card);
       color: var(--text-secondary);
       font-size: 0.875rem;
       font-weight: 600;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
 
     .btn-logout:hover {
       background-color: var(--bg-cream);
+      border-color: var(--border-control-hover);
       color: var(--text-primary);
     }
 
@@ -277,7 +280,7 @@
       gap: 8px;
       min-height: 44px;
       padding: 10px 16px;
-      border: 1.5px solid #CFC6B4;
+      border: 1.5px solid var(--border-control);
       border-radius: 10px;
       background-color: var(--bg-card);
       color: var(--text-primary);
@@ -291,7 +294,7 @@
 
     .btn-secondary:hover {
       background-color: var(--bg-subtle);
-      border-color: #B7AC96;
+      border-color: var(--border-control-hover);
       box-shadow: 0 2px 6px rgba(31, 41, 55, 0.08);
     }
 

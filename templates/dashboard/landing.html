@@ -10,7 +10,7 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 28px;
       align-items: center;
-      margin-bottom: 48px;
+      margin-bottom: 52px;
     }
 
     @media (min-width: 960px) {
@@ -18,19 +18,6 @@
         grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
         gap: 36px;
       }
-    }
-
-    .eyebrow-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 6px 12px;
-      border-radius: 9999px;
-      background-color: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-hover);
-      font-size: 0.8125rem;
-      font-weight: 700;
-      margin-bottom: 14px;
     }
 
     .hero-title {
@@ -47,7 +34,7 @@
       font-size: 1.03rem;
       line-height: 1.65;
       color: var(--text-secondary);
-      max-width: 56ch;
+      max-width: 54ch;
     }
 
     .hero-actions {
@@ -67,9 +54,9 @@
     .preview-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-warm);
-      border-radius: 20px;
+      border-radius: 18px;
       padding: 22px;
-      box-shadow: 0 14px 32px rgba(31, 41, 55, 0.07);
+      box-shadow: 0 12px 28px rgba(31, 41, 55, 0.06);
     }
 
     .bar-row {
@@ -114,42 +101,51 @@
       color: var(--text-primary);
     }
 
-    .steps-grid {
+    .workflow-panel {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 16px;
+      padding: 8px 24px;
+    }
+
+    .workflow-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .workflow-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 18px;
+      grid-template-columns: 48px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border-warm);
     }
 
-    @media (min-width: 820px) {
-      .steps-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
+    .workflow-row:last-child {
+      border-bottom: none;
     }
 
-    .step-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background-color: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-hover);
-      font-size: 0.9375rem;
+    .workflow-num {
+      font-size: 1.5rem;
       font-weight: 800;
-      margin-bottom: 12px;
+      line-height: 1.1;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
     }
 
     .pkg-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       gap: 20px;
+      max-width: 560px;
     }
 
-    @media (min-width: 860px) {
+    @media (min-width: 900px) {
       .pkg-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: none;
       }
     }
 
@@ -162,7 +158,7 @@
 
     .pkg-card.featured {
       border-color: var(--accent);
-      box-shadow: 0 12px 28px rgba(194, 65, 12, 0.09);
+      box-shadow: 0 10px 24px rgba(194, 65, 12, 0.09);
     }
 
     .badge-featured {
@@ -218,12 +214,11 @@
 {% block content %}
   <section class="hero-grid" aria-labelledby="hero-heading">
     <div>
-      <span class="eyebrow-pill">YouTube &amp; Google Play Store &middot; Bahasa Indonesia</span>
       <h1 id="hero-heading" class="hero-title">
-        Tarik &amp; Analisis Sentimen Komentar Publik dalam Hitungan Menit.
+        Analisis Sentimen Komentar YouTube &amp; Play Store dalam Hitungan Menit.
       </h1>
       <p class="hero-sub">
-        Tempel tautan video YouTube atau aplikasi Google Play Store, lalu biarkan sistem menarik komentar, membersihkan slang serta duplikat, melabeli sentimen dengan model Bahasa Indonesia, dan menyiapkan 3 file CSV, grafik 300 DPI, Word Cloud, hingga draf siap tempel skripsi Bab III &amp; IV lengkap dengan referensi ilmiah.
+        Tempel tautan video YouTube atau aplikasi Google Play Store, lalu sistem menarik komentar, membersihkan slang serta duplikat, dan melabeli sentimen Bahasa Indonesia. Anda langsung memperoleh 3 file CSV, grafik PNG 300 DPI, serta draf skripsi Bab III dan IV lengkap dengan referensi ilmiah.
       </p>
 
       <div class="hero-actions">
@@ -241,55 +236,55 @@
       </p>
     </div>
 
-    <aside class="preview-card" aria-label="Contoh keluaran analisis sentimen">
+    <aside class="preview-card" aria-label="Ilustrasi keluaran analisis sentimen">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3" style="border-bottom: 1px solid var(--border-warm);">
         <div>
-          <p class="m-0 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
-            Pratinjau Hasil Analisis
+          <p class="m-0 text-xs font-bold" style="color: var(--accent-hover);">
+            Ilustrasi Mode Demo (Data Sintetis)
           </p>
           <p class="m-0 text-sm font-extrabold" style="color: var(--text-primary);">
-            Contoh Dataset YouTube (1.000 Komentar Bersih)
+            {{ demo_preview.platform_label }} ({{ demo_preview.clean_count_display }} Ulasan Bersih)
           </p>
         </div>
-        <span class="mini-chip">Confidence 90,3%</span>
+        <span class="mini-chip">Confidence {{ demo_preview.avg_confidence_pct_display }}</span>
       </div>
 
       <div class="mb-4">
         <div class="bar-row">
           <div class="bar-meta" style="color: var(--pos-text);">
             <span>Positif</span>
-            <span>62,4% (624)</span>
+            <span>60,14% (712)</span>
           </div>
           <div class="bar-track">
-            <div class="bar-fill" style="width: 62.4%; background-color: var(--pos-color);"></div>
+            <div class="bar-fill" style="width: 60.14%; background-color: var(--pos-color);"></div>
           </div>
         </div>
         <div class="bar-row">
           <div class="bar-meta" style="color: var(--neu-text);">
             <span>Netral</span>
-            <span>21,8% (218)</span>
+            <span>19,00% (225)</span>
           </div>
           <div class="bar-track">
-            <div class="bar-fill" style="width: 21.8%; background-color: var(--neu-color);"></div>
+            <div class="bar-fill" style="width: 19%; background-color: var(--neu-color);"></div>
           </div>
         </div>
         <div class="bar-row" style="margin-bottom: 0;">
           <div class="bar-meta" style="color: var(--neg-text);">
             <span>Negatif</span>
-            <span>15,8% (158)</span>
+            <span>20,86% (247)</span>
           </div>
           <div class="bar-track">
-            <div class="bar-fill" style="width: 15.8%; background-color: var(--neg-color);"></div>
+            <div class="bar-fill" style="width: 20.86%; background-color: var(--neg-color);"></div>
           </div>
         </div>
       </div>
 
       <div class="mb-4 rounded-xl p-3" style="background-color: var(--bg-cream); border: 1px solid var(--border-warm);">
         <p class="mt-0 mb-1 text-xs font-bold" style="color: var(--pos-text);">
-          Contoh Komentar Dominan (Positif &middot; 96,1%)
+          Contoh Ulasan Dominan (Positif &middot; 97,42%)
         </p>
         <p class="m-0 text-xs" style="color: var(--text-primary);">
-          &ldquo;Penjelasannya runtut dan aplikasinya sangat membantu untuk evaluasi layanan pelanggan.&rdquo;
+          "Sangat membantu untuk transaksi harian dan bayar QRIS di warung. Tampilan barunya juga bersih, cepat dibuka, dan mutasi rekening langsung muncul."
         </p>
       </div>
 
@@ -314,53 +309,55 @@
 
   <section id="cara-kerja" class="mb-12" aria-labelledby="how-heading">
     <div class="mb-5">
-      <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
-        Alur Singkat
-      </p>
       <h2 id="how-heading" class="mt-0 mb-1 text-2xl font-extrabold" style="color: var(--text-primary);">
-        Tiga Langkah dari Tautan Menjadi Data Riset
+        Alur dari Tautan ke Data Riset
       </h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Dirancang agar mudah dipakai mahasiswa, peneliti non-IT, maupun praktisi yang butuh data opini publik secara cepat.
+        Dirancang untuk mahasiswa dan peneliti yang butuh dataset sentimen Bahasa Indonesia tanpa mengatur skrip scraping dari awal.
       </p>
     </div>
 
-    <div class="steps-grid">
-      <article class="card">
-        <span class="step-badge" aria-hidden="true">1</span>
-        <h3 class="mt-0 mb-2 text-base font-extrabold" style="color: var(--text-primary);">
-          Tempel Link &amp; Validasi Gratis
-        </h3>
-        <p class="m-0 text-sm" style="color: var(--text-secondary);">
-          Mendukung video YouTube, YouTube Shorts, YouTube Live, serta ulasan aplikasi Google Play Store berbahasa Indonesia. Link tidak valid atau komentar nonaktif ditolak sebelum kuota dipotong.
-        </p>
-      </article>
-      <article class="card">
-        <span class="step-badge" aria-hidden="true">2</span>
-        <h3 class="mt-0 mb-2 text-base font-extrabold" style="color: var(--text-primary);">
-          Ekstraksi &amp; Pelabelan Otomatis
-        </h3>
-        <p class="m-0 text-sm" style="color: var(--text-secondary);">
-          Sistem berjalan di latar belakang: membuang duplikat, spam, tautan, emoji, menormalisasi bahasa gaul Indonesia, lalu melabeli Positif, Netral, dan Negatif beserta skor keyakinan model.
-        </p>
-      </article>
-      <article class="card">
-        <span class="step-badge" aria-hidden="true">3</span>
-        <h3 class="mt-0 mb-2 text-base font-extrabold" style="color: var(--text-primary);">
-          Unduh CSV, Grafik, &amp; Draf Skripsi
-        </h3>
-        <p class="m-0 text-sm" style="color: var(--text-secondary);">
-          Unduh 3 file CSV UTF-8 yang rapi dibuka di Excel/SPSS/Python, 2 gambar PNG 300 DPI, serta draf siap tempel Bab III (Metodologi) &amp; Bab IV (Hasil &amp; Pembahasan) lengkap dengan daftar pustaka APA 7.
-        </p>
-      </article>
+    <div class="workflow-panel">
+      <ol class="workflow-list">
+        <li class="workflow-row">
+          <span class="workflow-num" aria-hidden="true">01</span>
+          <div>
+            <h3 class="mt-0 mb-1 text-base font-extrabold" style="color: var(--text-primary);">
+              Tempel tautan dan cek ketersediaan gratis
+            </h3>
+            <p class="m-0 text-sm" style="color: var(--text-secondary);">
+              Mendukung video YouTube, YouTube Shorts, YouTube Live, dan ulasan aplikasi Google Play Store berbahasa Indonesia. Tautan yang salah atau komentar yang dimatikan ditolak sebelum kuota terpotong.
+            </p>
+          </div>
+        </li>
+        <li class="workflow-row">
+          <span class="workflow-num" aria-hidden="true">02</span>
+          <div>
+            <h3 class="mt-0 mb-1 text-base font-extrabold" style="color: var(--text-primary);">
+              Pembersihan teks dan pelabelan otomatis di latar belakang
+            </h3>
+            <p class="m-0 text-sm" style="color: var(--text-secondary);">
+              Sistem membuang duplikat, tautan spam, dan emoji, menormalisasi bahasa gaul Indonesia, lalu melabeli Positif, Netral, dan Negatif lengkap dengan skor keyakinan tiap komentar.
+            </p>
+          </div>
+        </li>
+        <li class="workflow-row">
+          <span class="workflow-num" aria-hidden="true">03</span>
+          <div>
+            <h3 class="mt-0 mb-1 text-base font-extrabold" style="color: var(--text-primary);">
+              Unduh 3 file CSV, gambar PNG 300 DPI, dan draf skripsi
+            </h3>
+            <p class="m-0 text-sm" style="color: var(--text-secondary);">
+              Buka raw.csv, clean.csv, dan labeled.csv langsung di Excel, SPSS, atau Python. Gunakan grafik PNG 300 DPI beserta draf Bab III dan Bab IV yang dilengkapi daftar pustaka APA 7.
+            </p>
+          </div>
+        </li>
+      </ol>
     </div>
   </section>
 
   <section id="paket" class="mb-12" aria-labelledby="paket-heading">
     <div class="mb-5">
-      <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
-        Paket Kredit &middot; Tanpa Batas Waktu
-      </p>
       <h2 id="paket-heading" class="mt-0 mb-1 text-2xl font-extrabold" style="color: var(--text-primary);">
         Mulai Gratis, Tambah Kredit Saat Butuh
       </h2>
@@ -377,6 +374,9 @@
               <span class="badge-featured">{{ pkg.badge }}</span>
             {% endif %}
             <h3 class="mt-0 mb-1 text-xl font-extrabold" style="color: var(--text-primary);">{{ pkg.name }}</h3>
+            {% if pkg.subtitle %}
+              <p class="mt-0 mb-3 text-sm" style="color: var(--text-secondary);">{{ pkg.subtitle }}</p>
+            {% endif %}
             <p class="mt-0 mb-4 text-2xl font-extrabold" style="color: var(--text-primary);">
               Rp {{ pkg.price_display }}
               <span class="text-sm font-semibold" style="color: var(--text-secondary);">{{ pkg.unit }}</span>
@@ -397,7 +397,7 @@
     <div class="rounded-xl p-4" style="background-color: var(--accent-soft); border: 1px solid var(--accent-border);">
       <p class="m-0 text-sm" style="color: var(--text-primary);">
         <strong style="color: var(--accent-hover);">Pembayaran Khusus via QRIS:</strong>
-        Dapat dipindai dari e-wallet maupun mobile banking (GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin' by Mandiri, BRImo, dll). Kredit langsung aktif otomatis setelah pembayaran terkonfirmasi, dan kuota dikembalikan otomatis jika terjadi kegagalan sistem.
+        Dapat dipindai dari e-wallet maupun mobile banking (GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin' by Mandiri, BRImo, dan bank lainnya). Kredit aktif otomatis setelah konfirmasi bayar, dan kuota dikembalikan otomatis jika terjadi kegagalan sistem.
       </p>
     </div>
   </section>

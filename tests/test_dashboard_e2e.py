@@ -934,5 +934,13 @@ def test_public_demo_page_and_thesis_drafts_without_login(client):
         representative_comments=[],
     )
     assert "0 komentar bersih" in zero_drafts["bab4"]
+    assert "\u2014" not in yt_drafts["bab3"]
+    assert "\u2014" not in yt_drafts["bab4"]
+    assert "\u2014" not in landing_html
+    assert "\u2014" not in demo_html
+    assert "\u2014" not in login_html
+    assert "cdn.tailwindcss.com" not in landing_html
+    assert "cdn.jsdelivr.net" not in demo_html
+    assert "unpkg.com" not in landing_html
 
 

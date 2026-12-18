@@ -161,11 +161,13 @@ def home(request):
                     "price_display": _format_idr(pkg["amount_idr"]),
                 }
             )
+        demo = build_demo_context()
         return render(
             request,
             "dashboard/landing.html",
             {
                 "packages": landing_packages,
+                "demo_preview": demo,
             },
         )
 

@@ -27,7 +27,7 @@ ACADEMIC_REFERENCES_APA7: tuple[str, ...] = (
     (
         "Adriani, M., Asian, J., Nazief, B., Williams, H. E., & Tahaghoghi, S. M. M. (2007). "
         "Stemming Indonesian: A confix-stripping approach. ACM Transactions on Asian Language "
-        "Information Processing (TALIP), 6(4), 1–33. https://doi.org/10.1145/1316457.1316459"
+        "Information Processing (TALIP), 6(4), 1-33. https://doi.org/10.1145/1316457.1316459"
     ),
     (
         "Feldman, R., & Sanger, J. (2007). The text mining handbook: Advanced approaches in "
@@ -47,7 +47,7 @@ ACADEMIC_REFERENCES_APA7: tuple[str, ...] = (
         "Mahendra, R., Fung, P., Bahar, S., & Purwarianti, A. (2020). IndoNLU: Benchmark and resources "
         "for evaluating Indonesian natural language understanding. Proceedings of the 1st Conference of "
         "the Asia-Pacific Chapter of the Association for Computational Linguistics and the 10th "
-        "International Joint Conference on Natural Language Processing (AACL-IJCNLP), 843–857. "
+        "International Joint Conference on Natural Language Processing (AACL-IJCNLP), 843-857. "
         "https://doi.org/10.18653/v1/2020.aacl-main.85"
     ),
     (
@@ -163,8 +163,8 @@ def build_thesis_drafts(
         f"masukan model klasifikasi Transformer, teks tidak di-stemming agar struktur negasi "
         f"(seperti \"tidak bagus\" atau \"kurang membantu\") tetap utuh secara semantik.\n\n"
         f"3.4 Klasifikasi Sentimen Menggunakan Indonesian RoBERTa\n"
-        f"Klasifikasi polaritas opini mengacu pada tiga kategori sentimen—Positif, Netral, dan "
-        f"Negatif (Liu, 2012)—menggunakan model pra-latih {model_name} (Wongso, 2020). Model ini "
+        f"Klasifikasi polaritas opini mengacu pada tiga kategori sentimen (Positif, Netral, dan "
+        f"Negatif) berdasarkan Liu (2012), menggunakan model pra-latih {model_name} (Wongso, 2020). Model ini "
         f"berbasis arsitektur RoBERTa (Liu et al., 2019) yang telah melalui proses fine-tuning pada "
         f"korpus sentimen Bahasa Indonesia SmSA dalam rangkaian benchmark IndoNLU (Wilie et al., 2020). "
         f"Setiap komentar bersih diprediksi secara otomatis menghasilkan label sentimen beserta nilai "
@@ -289,8 +289,8 @@ def build_thesis_drafts(
         f"Proses pengumpulan data dari platform {platform_name} pada sumber \"{title_label}\" "
         f"(urutan: {sort_label}) berhasil menghimpun sebanyak {_fmt_int(raw_n)} komentar mentah. "
         f"Setelah dilakukan prapemrosesan teks untuk menghilangkan data tidak relevan, sebanyak "
-        f"{_fmt_int(removed_total)} komentar ({_fmt_dec(removed_pct)}%) dieliminasi—terdiri atas "
-        f"{_fmt_int(dup_n)} komentar duplikat dan {_fmt_int(empty_n)} komentar kosong atau noise—"
+        f"{_fmt_int(removed_total)} komentar ({_fmt_dec(removed_pct)}%) dieliminasi, terdiri atas "
+        f"{_fmt_int(dup_n)} komentar duplikat dan {_fmt_int(empty_n)} komentar kosong atau noise, "
         f"sehingga diperoleh {_fmt_int(clean_n)} komentar bersih ({_fmt_dec(retention_pct)}% dari "
         f"data mentah) yang siap diklasifikasikan.\n\n"
         f"Ringkasan Statistik Prapemrosesan Data (Tabel 4.1):\n"

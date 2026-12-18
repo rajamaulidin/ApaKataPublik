@@ -9,7 +9,7 @@ Expects context: bab4_summary, thesis_bab3, thesis_bab4, representative_comments
         Ringkasan &amp; Draf Siap Tempel Skripsi (Bab III &amp; IV)
       </h2>
       <p class="mt-1 mb-0 text-sm" style="color: var(--text-secondary);">
-        Pilih tab di bawah untuk menyalin ringkasan umum, draf metodologi Bab III, atau draf hasil &amp; pembahasan Bab IV lengkap dengan daftar pustaka APA 7.
+        Pilih tab di bawah untuk menyalin ringkasan umum, draf metodologi Bab III, atau draf pembahasan Bab IV lengkap dengan daftar pustaka APA 7.
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -64,7 +64,7 @@ Expects context: bab4_summary, thesis_bab3, thesis_bab4, representative_comments
   <div id="panel-summary" class="report-panel" role="tabpanel" aria-labelledby="tab-btn-summary">
     {% if representative_comments %}
       <div class="mb-4">
-        <p class="mt-0 mb-2 text-xs font-bold uppercase tracking-wide" style="color: var(--text-secondary);">
+        <p class="mt-0 mb-2 text-xs font-bold" style="color: var(--text-secondary);">
           Contoh Komentar Representatif (Sentimen Dominan)
         </p>
         <div class="flex flex-col gap-2">
@@ -81,7 +81,7 @@ Expects context: bab4_summary, thesis_bab3, thesis_bab4, representative_comments
                 {% endif %}
               </div>
               <p class="m-0 text-sm" style="color: var(--text-primary);">
-                &ldquo;{{ sample.text }}&rdquo;
+                "{{ sample.text }}"
               </p>
             </blockquote>
           {% endfor %}

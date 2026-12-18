@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Hasil Analisis: {{ job.source_title|default:job.source_id }} | ApaKataPublik{% endblock %}
 
@@ -121,7 +122,7 @@
       min-height: 44px;
       padding: 8px 16px;
       border-radius: 10px;
-      border: 1.5px solid var(--border-warm);
+      border: 1.5px solid var(--border-control);
       background-color: var(--bg-cream);
       color: var(--text-secondary);
       font-size: 0.875rem;
@@ -155,7 +156,7 @@
   <section class="card card-elevated mb-6" aria-labelledby="job-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="min-w-0 flex-1">
-        <p class="mt-0 mb-1 text-xs font-bold uppercase tracking-wide" style="color: var(--accent-hover);">
+        <p class="mt-0 mb-1 text-xs font-bold" style="color: var(--accent-hover);">
           {{ platform_label }} &middot; {{ quota_source_label }} (maks {{ max_comments_display }} komentar)
         </p>
         <h1 id="job-title" class="mt-0 mb-2 text-2xl font-extrabold break-words" style="color: var(--text-primary);">
@@ -293,7 +294,7 @@
           Metrik Evaluasi Model &amp; Panduan Non-IT
         </h2>
         <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
-          Pelabelan dilakukan dengan model <code>{{ benchmark_model }}</code> menggunakan teks Bahasa Indonesia yang sudah dibersihkan dan dinormalisasi (tanpa pemotongan kata dasar agar makna negasi seperti &ldquo;tidak bagus&rdquo; tetap terbaca).
+          Pelabelan dilakukan dengan model <code>{{ benchmark_model }}</code> menggunakan teks Bahasa Indonesia yang sudah dibersihkan dan dinormalisasi (tanpa pemotongan kata dasar agar makna negasi seperti "tidak bagus" tetap terbaca).
         </p>
 
         <div class="metric-grid-4 mb-4">
@@ -428,7 +429,7 @@
 
 {% block extra_scripts %}
   {% if job.status == "COMPLETED" and job.clean_count > 0 %}
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="{% static 'dashboard/vendor/chart-4.4.7.umd.min.js' %}" defer></script>
   {% endif %}
   <script>
     document.addEventListener("DOMContentLoaded", function () {
@@ -446,20 +447,37 @@
         return document.getElementById("bab4-summary-text");
       }
 
+      function activateTab(btn, moveFocus) {
+        activeCopyLabel = btn.getAttribute("data-copy-label") || "Ringkasan";
+        if (copyBtn) copyBtn.textContent = "Salin " + activeCopyLabel;
+        tabButtons.forEach(function (other) {
+          var isSelected = other === btn;
+          other.classList.toggle("is-active", isSelected);
+          other.setAttribute("aria-selected", isSelected ? "true" : "false");
+          other.setAttribute("tabindex", isSelected ? "0" : "-1");
+          var panel = document.getElementById(other.getAttribute("data-tab-target"));
+          if (panel) panel.hidden = !isSelected;
+        });
+        if (moveFocus) btn.focus();
+        if (feedbackEl) feedbackEl.textContent = "";
+      }
+
       if (tabButtons.length > 0) {
-        tabButtons.forEach(function (btn) {
+        tabButtons.forEach(function (btn, idx) {
+          btn.setAttribute("tabindex", idx === 0 ? "0" : "-1");
           btn.addEventListener("click", function () {
-            var targetId = btn.getAttribute("data-tab-target");
-            activeCopyLabel = btn.getAttribute("data-copy-label") || "Ringkasan";
-            if (copyBtn) copyBtn.textContent = "Salin " + activeCopyLabel;
-            tabButtons.forEach(function (other) {
-              var isSelected = other === btn;
-              other.classList.toggle("is-active", isSelected);
-              other.setAttribute("aria-selected", isSelected ? "true" : "false");
-              var panel = document.getElementById(other.getAttribute("data-tab-target"));
-              if (panel) panel.hidden = !isSelected;
-            });
-            if (feedbackEl) feedbackEl.textContent = "";
+            activateTab(btn, false);
+          });
+          btn.addEventListener("keydown", function (evt) {
+            var nextIndex = null;
+            if (evt.key === "ArrowRight") nextIndex = (idx + 1) % tabButtons.length;
+            else if (evt.key === "ArrowLeft") nextIndex = (idx - 1 + tabButtons.length) % tabButtons.length;
+            else if (evt.key === "Home") nextIndex = 0;
+            else if (evt.key === "End") nextIndex = tabButtons.length - 1;
+            if (nextIndex !== null) {
+              evt.preventDefault();
+              activateTab(tabButtons[nextIndex], true);
+            }
           });
         });
       }

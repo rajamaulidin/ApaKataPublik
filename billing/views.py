@@ -32,35 +32,38 @@ _PACKAGE_DISPLAY_META = {
         "cta": "Berlangganan",
         "featured": False,
         "badge": "",
+        "subtitle": "Cocok untuk coba skala besar 1 tautan.",
         "bullets": [
-            "+1 kredit analisis siap pakai (Rp 9.000/analisis)",
+            "+1 kredit analisis (Rp 9.000/analisis)",
             "Maksimal 5.000 komentar per analisis",
-            "Kredit aktif selamanya (tidak ada batas waktu)",
-            "Termasuk 3 CSV, PNG 300 DPI, & Draf Skripsi Bab III–IV",
+            "Kredit aktif selamanya tanpa masa hangus",
+            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
     "RISET_5": {
         "unit": "/ 5x analisis",
         "cta": "Berlangganan",
         "featured": True,
-        "badge": "Paling Populer · Hemat 44%",
+        "badge": "Rekomendasi Riset · Hemat 44%",
+        "subtitle": "Paling pas untuk skripsi dan revisi bertahap.",
         "bullets": [
             "+5 kredit analisis (Rp 5.000/analisis, hemat Rp 20.000)",
             "Maksimal 5.000 komentar per analisis",
-            "Kredit aktif selamanya — aman untuk riset & revisi bertahap",
-            "Termasuk 3 CSV, PNG 300 DPI, & Draf Skripsi Bab III–IV",
+            "Kredit aktif selamanya, aman untuk riset dan revisi bertahap",
+            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
     "PRO_20": {
         "unit": "/ 20x analisis",
         "cta": "Berlangganan",
         "featured": False,
-        "badge": "Paling Hemat · Hemat 58%",
+        "badge": "",
+        "subtitle": "Hemat 58% untuk proyek riset besar atau tim.",
         "bullets": [
             "+20 kredit analisis (Rp 3.750/analisis, hemat Rp 105.000)",
             "Maksimal 5.000 komentar per analisis",
-            "Kredit aktif selamanya — cocok untuk proyek riset & tim",
-            "Termasuk 3 CSV, PNG 300 DPI, & Draf Skripsi Bab III–IV",
+            "Kredit aktif selamanya untuk pemakaian jangka panjang",
+            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
 }
@@ -220,12 +223,14 @@ def simulate_qris(request, invoice_number: str):
 def doku_webhook(request):
     """Verify HMAC-SHA256 webhook signature and settle payment order idempotently."""
     raw_body = request.body
+    webhook_max_age = None if settings.DEBUG else 900
     if not verify_doku_signature(
         request.headers,
         raw_body,
         request.path,
         settings.DOKU_SECRET_KEY,
         expected_client_id=settings.DOKU_CLIENT_ID,
+        max_age_seconds=webhook_max_age,
     ):
         return JsonResponse({"error": "Invalid signature"}, status=403)
 
