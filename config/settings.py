@@ -113,6 +113,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "dashboard.context_processors.support_and_site",
             ],
         },
     },
@@ -209,6 +210,14 @@ DOKU_PAYMENT_METHOD_TYPES = (
 LOCAL_PAYMENT_SIMULATION = DEBUG and _env_bool("LOCAL_PAYMENT_SIMULATION", default=False)
 
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
+PROBE_CACHE_TTL_SECONDS = int(os.environ.get("PROBE_CACHE_TTL_SECONDS", "600"))
+
+_raw_admin_path = os.environ.get("ADMIN_URL_PATH", "admin/").strip().strip("/")
+ADMIN_URL_PATH = f"{_raw_admin_path or 'admin'}/"
+
+SUPPORT_EMAIL = os.environ.get("SUPPORT_EMAIL", "rajamaulidin063@gmail.com").strip()
+SUPPORT_WHATSAPP = os.environ.get("SUPPORT_WHATSAPP", "").strip()
+SITE_BASE_URL = os.environ.get("SITE_BASE_URL", "").strip().rstrip("/")
 
 CELERY_BROKER_URL = REDIS_URL or "memory://"
 CELERY_RESULT_BACKEND = REDIS_URL or "cache+memory://"

@@ -254,6 +254,18 @@
                     <a href="{% url 'billing:simulate_qris' order.invoice_number %}" class="ml-2 text-xs font-bold underline" style="color: var(--accent-hover);">
                       Buka Simulasi
                     </a>
+                  {% elif order.can_resume %}
+                    <a href="{% url 'billing:resume_payment' order.invoice_number %}" class="ml-2 text-xs font-bold underline" style="color: var(--accent-hover);">
+                      Lanjut Bayar
+                    </a>
+                  {% endif %}
+                  {% if order.can_check_status %}
+                    <form method="post" action="{% url 'billing:check_payment_status' order.invoice_number %}" style="display: inline-block; margin-left: 8px;">
+                      {% csrf_token %}
+                      <button type="submit" class="text-xs font-bold underline" style="background: none; border: 0; padding: 0; color: var(--text-primary);">
+                        Cek Status
+                      </button>
+                    </form>
                   {% endif %}
                 {% elif order.status == "EXPIRED" %}
                   <span class="status-tag tone-negative">Kedaluwarsa</span>

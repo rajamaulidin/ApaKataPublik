@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pytest

@@ -1,17 +1,20 @@
+import shutil
 import uuid
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django_ratelimit.decorators import ratelimit
+
+from accounts.models import record_deleted_trial_user
 
 from analyzer.formatting import fmt_id_dec as _format_id_decimal, fmt_id_int as _format_id_int
 from analyzer.models import AnalysisJob
@@ -177,6 +180,7 @@ def home(request):
 
 @login_required
 @require_POST
+@ratelimit(key="ip", rate="30/m", block=True)
 @ratelimit(key="user", rate="15/m", block=True)
 def validate_url(request):
     """Pre-check target URL and comment availability via HTMX without deducting quota."""
@@ -197,6 +201,7 @@ def validate_url(request):
 
 @login_required
 @require_POST
+@ratelimit(key="ip", rate="20/m", block=True)
 @ratelimit(key="user", rate="10/m", block=True)
 def create_job(request):
     """Re-validate target URL, atomically reserve quota, create job, and enqueue Celery task."""
@@ -514,6 +519,52 @@ def demo_preview(request):
     context["quota"] = quota
     context["active_nav"] = "demo"
     return render(request, "dashboard/demo.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def delete_account(request):
+    """Self-service UU PDP account & data deletion with non-PII trial-abuse protection."""
+    quota = get_available_quota_options(request.user)
+    if request.method == "POST":
+        if request.user.is_staff or request.user.is_superuser:
+            messages.error(
+                request,
+                "Akun Admin atau Super Admin tidak dapat dihapus melalui halaman ini demi keamanan sistem.",
+            )
+            return redirect("dashboard:delete_account")
+
+        confirm_word = (request.POST.get("confirm_text") or "").strip().upper()
+        if confirm_word != "HAPUS":
+            messages.error(request, 'Ketik kata "HAPUS" secara tepat untuk mengonfirmasi penghapusan akun.')
+            return redirect("dashboard:delete_account")
+
+        user = request.user
+        storage_root = Path(settings.PRIVATE_STORAGE_ROOT).resolve()
+        job_ids = list(AnalysisJob.objects.filter(user=user).values_list("id", flat=True))
+
+        with transaction.atomic():
+            record_deleted_trial_user(user)
+            user_pk = user.pk
+            logout(request)
+            get_user_model().objects.filter(pk=user_pk).delete()
+
+        for job_id in job_ids:
+            job_dir = (storage_root / str(job_id)).resolve()
+            if job_dir.is_relative_to(storage_root) and job_dir.exists():
+                shutil.rmtree(job_dir, ignore_errors=True)
+
+        messages.success(
+            request,
+            "Akun, seluruh riwayat analisis, dan berkas CSV/PNG Anda telah dihapus secara permanen.",
+        )
+        return redirect("account_login")
+
+    return render(
+        request,
+        "dashboard/delete_account_confirm.html",
+        {"quota": quota},
+    )
 
 
 @require_GET

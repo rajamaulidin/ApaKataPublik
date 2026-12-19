@@ -7,6 +7,7 @@ import googleapiclient.discovery
 import google_play_scraper
 import httplib2
 from django.conf import settings
+from django.core.cache import cache
 from google_play_scraper.exceptions import GooglePlayScraperException, NotFoundError
 from googleapiclient.errors import HttpError
 
@@ -327,10 +328,28 @@ def _probe_playstore(app_id: str, sort_order: str, normalized_url: str = "") -> 
     )
 
 
+_TRANSIENT_PROBE_ERROR_MARKERS = (
+    "gagal terhubung",
+    "gagal mengakses",
+    "gagal memverifikasi",
+    "gagal memeriksa",
+    "kuota api habis",
+    "coba lagi",
+)
+
+
+def _is_cacheable_probe_result(result: TargetProbeResult) -> bool:
+    if result.valid:
+        return True
+    err = (result.error_message or "").lower()
+    return not any(marker in err for marker in _TRANSIENT_PROBE_ERROR_MARKERS)
+
+
 def probe_target_availability(
     url: str,
     sort_order: str = "NEWEST",
     youtube_client=None,
+    use_cache: bool = True,
 ) -> TargetProbeResult:
     """Validate URL safely and probe YouTube or Play Store availability without deducting quota."""
     try:
@@ -354,10 +373,34 @@ def probe_target_availability(
             error_message="Urutan komentar tidak valid. Pilih NEWEST atau RELEVANT.",
         )
 
+    cache_ttl = int(getattr(settings, "PROBE_CACHE_TTL_SECONDS", 600) or 0)
+    should_cache = use_cache and youtube_client is None and cache_ttl > 0
+    cache_key = f"probe:v1:{parsed.platform}:{parsed.source_id}:{normalized_sort}"
+    if should_cache:
+        cached = cache.get(cache_key)
+        if isinstance(cached, dict):
+            return TargetProbeResult(**cached)
+
     if parsed.platform == "YOUTUBE":
-        return _probe_youtube(
+        result = _probe_youtube(
             parsed.source_id,
             youtube_client=youtube_client,
             normalized_url=parsed.normalized_url,
         )
-    return _probe_playstore(parsed.source_id, normalized_sort, normalized_url=parsed.normalized_url)
+    else:
+        result = _probe_playstore(parsed.source_id, normalized_sort, normalized_url=parsed.normalized_url)
+
+    if should_cache and _is_cacheable_probe_result(result):
+        cache.set(
+            cache_key,
+            {
+                "valid": result.valid,
+                "platform": result.platform,
+                "source_id": result.source_id,
+                "title": result.title,
+                "error_message": result.error_message,
+                "normalized_url": result.normalized_url,
+            },
+            timeout=cache_ttl,
+        )
+    return result

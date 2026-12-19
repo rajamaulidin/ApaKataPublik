@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Kebijakan Privasi | ApaKataPublik{% endblock %}
+{% block meta_description %}Kebijakan privasi ApaKataPublik terkait Google OAuth, anonimisasi data komentar publik, retensi 30 hari, serta hak penghapusan akun mandiri sesuai UU PDP.{% endblock %}
 
 {% block content %}
   <article class="card card-elevated max-w-3xl mx-auto">
@@ -19,23 +20,43 @@
     </section>
 
     <section class="mb-5">
-      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">2. Keamanan dan Privasi Berkas Analisis</h2>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">2. Anonimisasi dan Keamanan Berkas Analisis</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Seluruh berkas hasil ekstraksi (CSV) dan visualisasi (PNG) disimpan di ruang penyimpanan privat yang tidak dapat diakses langsung oleh publik. Setiap permintaan halaman detail maupun pengunduhan berkas selalu memverifikasi kepemilikan akun Anda.
+        Untuk melindungi privasi penulis komentar publik sesuai prinsip perlindungan data pribadi (UU PDP), kolom nama penulis (<code>author</code>) pada seluruh berkas ekspor CSV (<code>raw.csv</code>, <code>clean.csv</code>, dan <code>labeled.csv</code>) secara bawaan dianonimkan menjadi pseudonim konsisten per pekerjaan (misalnya <code>User_001</code>). Seluruh berkas CSV dan PNG disimpan di ruang penyimpanan privat yang hanya dapat diakses oleh pemilik akun.
       </p>
     </section>
 
     <section class="mb-5">
       <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">3. Masa Penyimpanan Data</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Berkas unduhan CSV dan PNG dihapus otomatis dari server setelah 30 hari sejak pemrosesan selesai. Ringkasan statistik riwayat tetap tersimpan agar Anda dapat meninjau kembali catatan hasil penelitian Anda.
+        Berkas unduhan CSV dan PNG dihapus otomatis dari server setelah 30 hari sejak pemrosesan selesai. Ringkasan statistik riwayat tetap tersimpan selama akun Anda aktif agar Anda dapat meninjau kembali catatan hasil penelitian Anda.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Hak Penghapusan Akun dan Data (UU PDP)</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Anda berhak menghapus akun dan seluruh data pribadi Anda kapan saja secara mandiri melalui tombol <strong>Hapus Akun</strong> pada halaman Riwayat. Penghapusan akun akan menghapus permanen profil akun, seluruh riwayat analisis, serta berkas CSV dan PNG Anda dari server. Untuk mencegah penyalahgunaan kuota percobaan gratis berulang dan memenuhi kewajiban pembukuan transaksi, kami hanya menyimpan tanda pengenal hash satu arah (non-PII, tidak dapat dikembalikan ke email/identitas asli) serta catatan invoice pembayaran anonim tanpa identitas pribadi Anda.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">5. Data Transaksi Pembayaran</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Pembayaran dilakukan melalui QRIS melalui mitra gerbang pembayaran resmi. Kami hanya menyimpan nomor invoice, paket yang dipilih, nominal transaksi, dan status pembayaran untuk pemenuhan kuota serta pencatatan riwayat transaksi Anda. Kami tidak menjual atau membagikan data pribadi pengguna kepada pihak ketiga mana pun.
       </p>
     </section>
 
     <section>
-      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Data Transaksi Pembayaran</h2>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">6. Kontak Pengendali Data</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Pembayaran dilakukan melalui QRIS melalui mitra gerbang pembayaran resmi. Kami hanya menyimpan nomor invoice, paket yang dipilih, nominal transaksi, dan status pembayaran untuk pemenuhan kuota serta pencatatan riwayat transaksi Anda. Kami tidak menjual atau membagikan data pribadi pengguna kepada pihak ketiga mana pun.
+        Untuk pertanyaan terkait privasi atau permintaan data pribadi, hubungi kami melalui
+        {% if support_contact.email %}
+          email <a href="mailto:{{ support_contact.email }}" class="font-bold underline" style="color: var(--accent-hover);">{{ support_contact.email }}</a>
+        {% endif %}
+        {% if support_contact.whatsapp_url %}
+          atau WhatsApp <a href="{{ support_contact.whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="font-bold underline" style="color: var(--accent-hover);">{{ support_contact.whatsapp_display }}</a>
+        {% endif %}.
       </p>
     </section>
   </article>

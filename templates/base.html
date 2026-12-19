@@ -3,6 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="{% block meta_description %}ApaKataPublik adalah studio ekstraksi komentar YouTube dan Google Play Store, analisis sentimen Bahasa Indonesia berbasis IndoBERT, grafik 300 DPI, 3 CSV, dan draf skripsi Bab III & IV.{% endblock %}" />
+  <link rel="canonical" href="{{ site_base_url }}{{ request.path }}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ApaKataPublik" />
+  <meta property="og:locale" content="id_ID" />
+  <meta property="og:title" content="{% block og_title %}ApaKataPublik | Studio Analisis Sentimen Komentar Indonesia{% endblock %}" />
+  <meta property="og:description" content="{% block og_description %}Tarik komentar YouTube & Google Play Store, bersihkan teks otomatis, analisis sentimen IndoBERT, unduh 3 CSV, PNG 300 DPI, dan draf skripsi Bab III & IV.{% endblock %}" />
+  <meta property="og:url" content="{{ site_base_url }}{{ request.path }}" />
+  <meta property="og:image" content="{{ site_base_url }}{% static 'dashboard/demo/chart_distribution.png' %}" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="{% url 'favicon' %}" />
   <title>{% block title %}ApaKataPublik | Studio Analisis Sentimen{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'dashboard/css/utilities.css' %}" />
@@ -600,37 +610,17 @@
       <div class="footer-links">
         <a href="{% url 'dashboard:terms' %}">Syarat &amp; Ketentuan</a>
         <a href="{% url 'dashboard:privacy' %}">Kebijakan Privasi</a>
+        {% if support_contact.email %}
+          <a href="mailto:{{ support_contact.email }}">Email Dukungan</a>
+        {% endif %}
+        {% if support_contact.whatsapp_url %}
+          <a href="{{ support_contact.whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
+        {% endif %}
       </div>
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var toggle = document.getElementById("mobile-nav-toggle");
-      var panel = document.getElementById("primary-nav-panel");
-      if (toggle && panel) {
-        toggle.addEventListener("click", function () {
-          var expanded = toggle.getAttribute("aria-expanded") === "true";
-          toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
-          panel.classList.toggle("is-open", !expanded);
-        });
-        document.addEventListener("keydown", function (evt) {
-          if (evt.key === "Escape" && panel.classList.contains("is-open")) {
-            panel.classList.remove("is-open");
-            toggle.setAttribute("aria-expanded", "false");
-            toggle.focus();
-          }
-        });
-      }
-
-      document.body.addEventListener("htmx:beforeSwap", function (evt) {
-        if (evt.detail.xhr.status === 429 || evt.detail.xhr.status === 403) {
-          evt.detail.shouldSwap = true;
-          evt.detail.isError = false;
-        }
-      });
-    })();
-  </script>
+  <script src="{% static 'dashboard/js/app_shell.js' %}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

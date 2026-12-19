@@ -40,7 +40,10 @@ def _load_settings_module(monkeypatch, env: dict[str, str | None]):
 def test_healthcheck_returns_ok(client):
     response = client.get("/health/")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["checks"]["database"] == "ok"
+    assert payload["checks"]["cache"] == "ok"
 
 
 def test_celery_app_exported_from_config():

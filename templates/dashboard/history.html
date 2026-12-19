@@ -188,4 +188,20 @@
       <a href="{% url 'dashboard:home' %}" class="btn-primary">Mulai Analisis Pertama</a>
     </section>
   {% endif %}
+
+  {% if not request.user.is_staff and not request.user.is_superuser %}
+    <section class="card mt-6 flex flex-wrap items-center justify-between gap-4" aria-label="Pengaturan privasi akun">
+      <div>
+        <h2 class="mt-0 mb-1 text-base font-bold" style="color: var(--text-primary);">
+          Privasi &amp; Penghapusan Data Akun (UU PDP)
+        </h2>
+        <p class="m-0 text-xs sm:text-sm" style="color: var(--text-secondary);">
+          Ingin menghapus seluruh riwayat analisis, berkas CSV/PNG, dan data akun Anda secara permanen dari server?
+        </p>
+      </div>
+      <a href="{% url 'dashboard:delete_account' %}" class="btn-secondary" style="border-color: var(--neg-border); color: var(--neg-text);">
+        Hapus Akun &amp; Data
+      </a>
+    </section>
+  {% endif %}
 {% endblock %}

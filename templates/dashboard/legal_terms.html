@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Syarat dan Ketentuan | ApaKataPublik{% endblock %}
+{% block meta_description %}Syarat dan ketentuan layanan, kebijakan pengembalian dana QRIS, etika penelitian akademik, serta kontak dukungan resmi ApaKataPublik.{% endblock %}
 
 {% block content %}
   <article class="card card-elevated max-w-3xl mx-auto">
@@ -14,36 +15,71 @@
     <section class="mb-5">
       <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">1. Ruang Lingkup Layanan</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        ApaKataPublik menyediakan layanan ekstraksi komentar publik dari tautan resmi YouTube dan Google Play Store, pembersihan teks Bahasa Indonesia, pelabelan sentimen otomatis, serta pembuatan aset visualisasi dan berkas CSV untuk kebutuhan penelitian, evaluasi konten, maupun riset pasar.
+        ApaKataPublik menyediakan layanan ekstraksi komentar publik dari tautan resmi YouTube dan Google Play Store, pembersihan teks Bahasa Indonesia, pelabelan sentimen otomatis, serta pembuatan aset visualisasi, berkas CSV teranonimisasi, dan kerangka draf laporan penelitian.
       </p>
     </section>
 
     <section class="mb-5">
       <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">2. Akun dan Penggunaan yang Diizinkan</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Pengguna masuk menggunakan akun Google OAuth yang sah. Setiap akun memperoleh 1x percobaan gratis (maksimal 500 komentar). Penggunaan otomasi tidak sah atau upaya penyalahgunaan antarmuka dibatasi melalui pembatasan laju permintaan (rate limiting).
+        Pengguna masuk menggunakan akun Google OAuth yang sah. Setiap akun memperoleh 1x percobaan gratis (maksimal 500 komentar). Penggunaan otomasi tidak sah, penyalahgunaan percobaan gratis berulang, atau upaya melampaui batas wajar dibatasi melalui pembatasan laju permintaan (rate limiting).
       </p>
     </section>
 
     <section class="mb-5">
-      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">3. Kuota, Paket Langganan, dan Pembayaran QRIS</h2>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">3. Kuota, Paket Kredit, dan Pembayaran QRIS</h2>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Seluruh transaksi paket kredit satuan maupun paket bundel kredit (Paket Riset dan Paket Pro) diproses secara satu kali (non-berulang) khusus menggunakan metode pembayaran QRIS. Kredit tidak memiliki batas kedaluwarsa dan ditambahkan otomatis segera setelah konfirmasi pembayaran diterima.
+        Seluruh transaksi paket kredit satuan maupun paket bundel kredit (Paket Riset dan Paket Pro) diproses secara satu kali (non-berulang) khusus menggunakan metode pembayaran QRIS. Kredit tidak memiliki batas kedaluwarsa dan ditambahkan otomatis setelah konfirmasi pembayaran diterima.
       </p>
     </section>
 
     <section class="mb-5">
-      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Perlindungan dan Pengembalian Kuota</h2>
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">4. Perlindungan Kuota dan Kebijakan Pengembalian Dana (Refund)</h2>
+      <p class="mt-0 mb-2 text-sm" style="color: var(--text-secondary);">
+        Validasi tautan yang tidak valid, video atau aplikasi tidak ditemukan, serta komentar yang dinonaktifkan atau kosong tidak akan memotong kuota Anda. Apabila terjadi kegagalan teknis server selama pemrosesan latar belakang, kuota atau kredit yang telah dipesan untuk pekerjaan tersebut dikembalikan secara otomatis ke saldo akun Anda.
+      </p>
       <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Validasi tautan yang tidak valid, video atau aplikasi tidak ditemukan, serta komentar yang dinonaktifkan atau kosong tidak akan memotong kuota Anda. Apabila terjadi kegagalan teknis server selama pemrosesan latar belakang, kuota atau kredit yang telah dipesan untuk pekerjaan tersebut dikembalikan secara otomatis.
+        Kredit yang sudah berhasil masuk ke saldo akun tidak dapat diuangkan kembali. Pengembalian dana (refund) hanya berlaku apabila terjadi transaksi terdebet ganda (dobel) atau pembayaran QRIS telah berhasil terdebet namun kredit gagal masuk ke akun setelah pengecekan status. Ajukan permintaan refund dengan menyertakan nomor invoice dan bukti transfer QRIS melalui kontak dukungan resmi di bawah; verifikasi dan pengembalian dana diproses maksimal 3x24 jam kerja.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">5. Etika Akademik dan Keterbatasan Model</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Draf Bab III dan Bab IV yang disediakan merupakan kerangka bantu berbasis hasil analisis data Anda. Peneliti atau mahasiswa bertanggung jawab penuh untuk memeriksa ulang angka, memparafrase narasi sesuai gaya selingkung kampus, lolos uji plagiarisme/Turnitin, serta memahami keterbatasan klasifikasi otomatis pada kalimat sarkasme, bahasa gaul, atau komentar berbasis emoji.
+      </p>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">6. Retensi Berkas Unduhan</h2>
+      <p class="m-0 text-sm" style="color: var(--text-secondary);">
+        Berkas unduhan CSV dan gambar PNG disimpan secara privat khusus untuk pemilik akun selama 30 hari sejak analisis selesai, dan dihapus otomatis setelah masa penyimpanan berakhir.
       </p>
     </section>
 
     <section>
-      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">5. Retensi Berkas Unduhan</h2>
-      <p class="m-0 text-sm" style="color: var(--text-secondary);">
-        Berkas unduhan CSV dan gambar PNG disimpan secara privat khusus untuk pemilik akun selama 30 hari sejak analisis selesai, dan dihapus otomatis setelah masa penyimpanan berakhir.
+      <h2 class="mt-0 mb-2 text-lg font-bold" style="color: var(--text-primary);">7. Pengelola dan Kontak Dukungan</h2>
+      <p class="mt-0 mb-2 text-sm" style="color: var(--text-secondary);">
+        Layanan ApaKataPublik dikelola oleh Tim ApaKataPublik (Indonesia). Untuk kendala pembayaran QRIS, permintaan refund transaksi dobel, atau bantuan teknis, hubungi kami melalui:
       </p>
+      <ul class="m-0 pl-5 text-sm" style="color: var(--text-secondary);">
+        {% if support_contact.email %}
+          <li class="mb-1">
+            Email Dukungan:
+            <a href="mailto:{{ support_contact.email }}" class="font-bold underline" style="color: var(--accent-hover);">
+              {{ support_contact.email }}
+            </a>
+          </li>
+        {% endif %}
+        {% if support_contact.whatsapp_url %}
+          <li>
+            WhatsApp Dukungan:
+            <a href="{{ support_contact.whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="font-bold underline" style="color: var(--accent-hover);">
+              {{ support_contact.whatsapp_display }}
+            </a>
+          </li>
+        {% endif %}
+      </ul>
     </section>
   </article>
 {% endblock %}

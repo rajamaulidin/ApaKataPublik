@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
 from billing.models import PaymentOrder
@@ -30,8 +30,7 @@ def build_conversion_analytics() -> dict:
     trial_used_users = len(trial_user_ids)
 
     non_staff_orders = PaymentOrder.objects.filter(
-        user__is_staff=False,
-        user__is_superuser=False,
+        Q(user__isnull=True) | Q(user__is_staff=False, user__is_superuser=False)
     )
     status_counts = {status: 0 for status, _ in PaymentOrder.Status.choices}
     for row in non_staff_orders.values("status").annotate(total=Count("id")):
@@ -54,17 +53,19 @@ def build_conversion_analytics() -> dict:
     estimated_fee_idr = 0
 
     for order in paid_orders:
-        uid = int(order["user_id"])
+        raw_uid = order["user_id"]
         code = str(order["package_code"])
         amount = int(order["amount_idr"])
 
-        paid_user_ids.add(uid)
-        user_order_counts[uid] = user_order_counts.get(uid, 0) + 1
-        if uid not in first_purchase_by_user:
-            first_purchase_by_user[uid] = code
+        if raw_uid is not None:
+            uid = int(raw_uid)
+            paid_user_ids.add(uid)
+            user_order_counts[uid] = user_order_counts.get(uid, 0) + 1
+            if uid not in first_purchase_by_user:
+                first_purchase_by_user[uid] = code
+            package_buyer_ids.setdefault(code, set()).add(uid)
 
         package_order_counts[code] = package_order_counts.get(code, 0) + 1
-        package_buyer_ids.setdefault(code, set()).add(uid)
         package_revenue[code] = package_revenue.get(code, 0) + amount
 
         gross_revenue_idr += amount

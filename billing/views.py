@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -9,7 +10,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
@@ -18,9 +19,17 @@ from django_ratelimit.decorators import ratelimit
 from analyzer.formatting import fmt_id_dec as _fmt_id_dec, fmt_id_int as _format_idr
 from billing.analytics import build_conversion_analytics
 from billing.constants import PACKAGES, STOREFRONT_PACKAGE_CODES
-from billing.doku import DokuError, create_checkout_session, settle_webhook_notification, verify_doku_signature
+from billing.doku import (
+    DokuError,
+    check_order_status,
+    create_checkout_session,
+    settle_webhook_notification,
+    verify_doku_signature,
+)
 from billing.models import PaymentOrder
 from billing.quota import get_available_quota_options
+
+PENDING_REUSE_MINUTES = 25
 
 
 _PACKAGE_DISPLAY_META = {
@@ -83,6 +92,13 @@ def pricing(request):
         )
     quota = get_available_quota_options(request.user)
     raw_orders = PaymentOrder.objects.filter(user=request.user)[:5]
+    local_sim_enabled = bool(
+        settings.DEBUG
+        and getattr(settings, "LOCAL_PAYMENT_SIMULATION", False)
+        and (not settings.DOKU_CLIENT_ID or not settings.DOKU_SECRET_KEY)
+    )
+    doku_live_configured = bool(settings.DOKU_CLIENT_ID and settings.DOKU_SECRET_KEY)
+    reuse_cutoff = timezone.now() - timedelta(minutes=PENDING_REUSE_MINUTES)
     orders = [
         {
             "invoice_number": o.invoice_number,
@@ -90,14 +106,18 @@ def pricing(request):
             "amount_display": _format_idr(o.amount_idr),
             "status": o.status,
             "created_at": o.created_at,
+            "payment_url": o.payment_url,
+            "can_resume": (
+                o.status == PaymentOrder.Status.PENDING
+                and bool(o.payment_url)
+                and o.created_at >= reuse_cutoff
+            ),
+            "can_check_status": (
+                o.status == PaymentOrder.Status.PENDING and doku_live_configured
+            ),
         }
         for o in raw_orders
     ]
-    local_sim_enabled = bool(
-        settings.DEBUG
-        and getattr(settings, "LOCAL_PAYMENT_SIMULATION", False)
-        and (not settings.DOKU_CLIENT_ID or not settings.DOKU_SECRET_KEY)
-    )
     return render(
         request,
         "billing/pricing.html",
@@ -120,6 +140,21 @@ def checkout_create(request, package_code: str):
     package = PACKAGES.get(package_code)
     if package is None:
         raise Http404("Paket tidak ditemukan.")
+
+    reuse_cutoff = timezone.now() - timedelta(minutes=PENDING_REUSE_MINUTES)
+    existing_pending = (
+        PaymentOrder.objects.filter(
+            user=request.user,
+            package_code=package["code"],
+            status=PaymentOrder.Status.PENDING,
+            created_at__gte=reuse_cutoff,
+        )
+        .exclude(payment_url="")
+        .order_by("-created_at")
+        .first()
+    )
+    if existing_pending is not None:
+        return redirect(existing_pending.payment_url)
 
     invoice_number = f"AKP-{timezone.now().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8].upper()}"
     order = PaymentOrder.objects.create(
@@ -150,6 +185,78 @@ def checkout_create(request, package_code: str):
         return redirect("billing:pricing")
 
     return redirect(payment_url)
+
+
+@login_required
+@require_GET
+def resume_payment(request, invoice_number: str):
+    """Redirect the order owner to an active PENDING QRIS checkout session without exposing gateway URLs in HTML."""
+    order = get_object_or_404(PaymentOrder, invoice_number=invoice_number, user=request.user)
+    reuse_cutoff = timezone.now() - timedelta(minutes=PENDING_REUSE_MINUTES)
+    if (
+        order.status != PaymentOrder.Status.PENDING
+        or not order.payment_url
+        or order.created_at < reuse_cutoff
+    ):
+        messages.warning(
+            request,
+            f"Sesi pembayaran QRIS untuk invoice {order.invoice_number} sudah tidak aktif. Silakan buat transaksi baru.",
+        )
+        return redirect("billing:pricing")
+    return redirect(order.payment_url)
+
+
+@login_required
+@require_POST
+@ratelimit(key="user", rate="10/m", block=True)
+def check_payment_status(request, invoice_number: str):
+    """Actively query DOKU Check Status API for a user's pending order and reconcile credits."""
+    order = get_object_or_404(PaymentOrder, invoice_number=invoice_number, user=request.user)
+    if order.status == PaymentOrder.Status.PAID:
+        messages.success(
+            request,
+            f"Pembayaran untuk invoice {order.invoice_number} sudah lunas dan saldo kredit telah masuk.",
+        )
+        return redirect("billing:pricing")
+
+    if not settings.DOKU_CLIENT_ID or not settings.DOKU_SECRET_KEY:
+        messages.info(
+            request,
+            "Pengecekan status otomatis memerlukan konfigurasi gerbang pembayaran aktif.",
+        )
+        return redirect("billing:pricing")
+
+    try:
+        status_code, body = check_order_status(order)
+    except (DokuError, requests.RequestException):
+        messages.error(
+            request,
+            "Gagal memeriksa status pembayaran ke penyedia QRIS. Silakan coba lagi sebentar lagi.",
+        )
+        return redirect("billing:pricing")
+
+    result_status = str(body.get("status") or "").lower()
+    if status_code == 200 and result_status in ("paid", "already_paid"):
+        messages.success(
+            request,
+            f"Pembayaran invoice {order.invoice_number} terkonfirmasi lunas! Saldo kredit telah ditambahkan.",
+        )
+    elif result_status == "expired":
+        messages.warning(
+            request,
+            f"Invoice {order.invoice_number} sudah kedaluwarsa. Silakan buat transaksi baru bila masih membutuhkan kredit.",
+        )
+    elif result_status == "failed":
+        messages.error(
+            request,
+            f"Pembayaran invoice {order.invoice_number} gagal diproses.",
+        )
+    else:
+        messages.info(
+            request,
+            f"Invoice {order.invoice_number} masih menunggu pembayaran QRIS. Jika baru saja membayar, tunggu 1 menit lalu cek ulang.",
+        )
+    return redirect("billing:pricing")
 
 
 @login_required
@@ -271,7 +378,7 @@ def _format_id_pct(value: float) -> str:
     return f"{_fmt_id_dec(value, places=2)}%"
 
 
-@staff_member_required(login_url="/admin/login/")
+@staff_member_required(login_url=reverse_lazy("admin:login"))
 @require_GET
 def admin_analytics(request):
     """Staff-only conversion & revenue analytics dashboard (free trial -> single vs bundle)."""

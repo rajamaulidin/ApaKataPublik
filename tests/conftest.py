@@ -1,7 +1,17 @@
 import sys
 
 import django
+import pytest
+from django.core.cache import cache
 from django.template.context import BaseContext
+
+
+@pytest.fixture(autouse=True)
+def _clear_django_cache():
+    """Keep LocMemCache clean between tests for deterministic probe caching and rate limiting."""
+    cache.clear()
+    yield
+    cache.clear()
 
 # Django 5.1.x calls `copy(super())` in BaseContext.__copy__, which fails with
 # AttributeError on Python 3.14+ when django.test.Client snapshots template contexts.

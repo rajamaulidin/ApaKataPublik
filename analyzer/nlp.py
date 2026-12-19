@@ -127,7 +127,8 @@ def _coerce_str(value: object) -> str:
         if isinstance(is_missing, (bool, np.bool_)) and bool(is_missing):
             return ""
     except (TypeError, ValueError):
-        pass
+        # Non-scalar/container objects raise on pd.isna(); fall through to str(value).
+        return str(value)
     return str(value)
 
 

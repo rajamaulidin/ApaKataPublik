@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Hapus Akun & Data | ApaKataPublik{% endblock %}
+
+{% block content %}
+  <section class="card card-elevated max-w-2xl mx-auto" aria-labelledby="delete-account-title">
+    <h1 id="delete-account-title" class="mt-0 mb-2 text-2xl font-extrabold" style="color: var(--neg-text);">
+      Hapus Akun dan Seluruh Data
+    </h1>
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Sesuai hak perlindungan data pribadi (UU PDP), Anda dapat menghapus akun <strong>{{ request.user.email|default:request.user.username }}</strong> secara permanen kapan saja.
+    </p>
+
+    <div class="rounded-xl p-4 mb-5" style="background-color: var(--neg-bg); border: 1px solid var(--neg-border);">
+      <p class="mt-0 mb-2 text-sm font-bold" style="color: var(--neg-text);">
+        Dampak Penghapusan Permanen:
+      </p>
+      <ul class="m-0 pl-5 text-sm" style="color: var(--neg-text);">
+        <li class="mb-1">Seluruh riwayat analisis, berkas CSV, dan gambar PNG milik akun ini dihapus permanen dan tidak bisa dipulihkan.</li>
+        <li class="mb-1">Sisa saldo kredit yang belum digunakan (saat ini: {{ quota.credit_balance }} kredit) hangus dan tidak dapat diuangkan.</li>
+        <li>Jika Anda sudah pernah memakai 1x percobaan gratis, mendaftar ulang dengan akun Google yang sama tidak akan memberikan kuota gratis kedua.</li>
+      </ul>
+    </div>
+
+    {% if request.user.is_staff or request.user.is_superuser %}
+      <p class="m-0 text-sm font-semibold" style="color: var(--text-secondary);">
+        Akun Admin / Super Admin tidak dapat dihapus melalui formulir ini.
+      </p>
+      <div class="mt-5">
+        <a href="{% url 'dashboard:history' %}" class="btn-secondary">Kembali ke Riwayat</a>
+      </div>
+    {% else %}
+      <form method="post" action="{% url 'dashboard:delete_account' %}">
+        {% csrf_token %}
+        <div class="mb-4">
+          <label for="confirm_text" class="block mb-1 text-sm font-bold" style="color: var(--text-primary);">
+            Ketik <code>HAPUS</code> untuk konfirmasi
+          </label>
+          <input
+            type="text"
+            id="confirm_text"
+            name="confirm_text"
+            required
+            autocomplete="off"
+            placeholder="HAPUS"
+            class="w-full rounded-lg px-3 py-2 text-base"
+            style="border: 1.5px solid var(--border-control); background-color: var(--bg-card); color: var(--text-primary);"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            class="btn-primary"
+            style="background-color: var(--neg-color);"
+          >
+            Hapus Akun Permanen
+          </button>
+          <a href="{% url 'dashboard:history' %}" class="btn-secondary">Batal</a>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

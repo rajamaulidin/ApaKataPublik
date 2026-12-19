@@ -67,8 +67,45 @@ def _rel_posix(path: Path, storage_root: Path) -> str:
     return path.relative_to(storage_root).as_posix()
 
 
-def _write_utf8_bom_csv(df: pd.DataFrame, columns: list[str], dest: Path) -> None:
+def _build_author_pseudonym_map(*frames: pd.DataFrame | None) -> dict[str, str]:
+    """Map distinct non-empty author identifiers consistently to User_001, User_002, ... per job."""
+    mapping: dict[str, str] = {}
+    counter = 1
+    for frame in frames:
+        if frame is None or frame.empty or "author" not in frame.columns:
+            continue
+        for raw_val in frame["author"]:
+            if pd.isna(raw_val):
+                continue
+            key = str(raw_val).strip()
+            if not key:
+                continue
+            if key not in mapping:
+                mapping[key] = f"User_{counter:03d}"
+                counter += 1
+    return mapping
+
+
+def _anonymize_author_value(value: object, author_map: dict[str, str]) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "Anonim"
+    key = str(value).strip()
+    if not key:
+        return "Anonim"
+    return author_map.get(key, "Anonim")
+
+
+def _write_utf8_bom_csv(
+    df: pd.DataFrame,
+    columns: list[str],
+    dest: Path,
+    author_map: dict[str, str] | None = None,
+) -> None:
     normalized_df = df.reindex(columns=columns).copy()
+    if author_map is not None and "author" in normalized_df.columns:
+        normalized_df["author"] = normalized_df["author"].map(
+            lambda val: _anonymize_author_value(val, author_map)
+        )
     for col in normalized_df.columns:
         if col in _CSV_TEXT_COLUMNS:
             normalized_df[col] = normalized_df[col].map(_sanitize_csv_cell)
@@ -393,8 +430,10 @@ def generate_job_assets(
     job_dir = root / str(job_uuid)
     job_dir.mkdir(parents=True, exist_ok=True)
 
+    author_map = _build_author_pseudonym_map(prep.raw_df, prep.clean_df, labeled_df)
+
     raw_csv_file = job_dir / "raw.csv"
-    _write_utf8_bom_csv(prep.raw_df, RAW_COLUMNS, raw_csv_file)
+    _write_utf8_bom_csv(prep.raw_df, RAW_COLUMNS, raw_csv_file, author_map=author_map)
     raw_csv_rel = _rel_posix(raw_csv_file, root)
 
     if prep.clean_count == 0:
@@ -421,12 +460,12 @@ def generate_job_assets(
         )
 
     clean_csv_file = job_dir / "clean.csv"
-    _write_utf8_bom_csv(prep.clean_df, CLEAN_COLUMNS, clean_csv_file)
+    _write_utf8_bom_csv(prep.clean_df, CLEAN_COLUMNS, clean_csv_file, author_map=author_map)
     clean_csv_rel = _rel_posix(clean_csv_file, root)
 
     effective_labeled_df = labeled_df if labeled_df is not None else pd.DataFrame(columns=LABELED_COLUMNS)
     labeled_csv_file = job_dir / "labeled.csv"
-    _write_utf8_bom_csv(effective_labeled_df, LABELED_COLUMNS, labeled_csv_file)
+    _write_utf8_bom_csv(effective_labeled_df, LABELED_COLUMNS, labeled_csv_file, author_map=author_map)
     labeled_csv_rel = _rel_posix(labeled_csv_file, root)
 
     counts, percentages, high_conf_ratio = _resolve_sentiment_stats(effective_labeled_df, summary)

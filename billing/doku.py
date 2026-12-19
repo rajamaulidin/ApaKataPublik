@@ -18,6 +18,7 @@ from billing.constants import PACKAGES, PAYMENT_DUE_MINUTES
 from billing.models import CreditLedger, PaymentOrder
 
 DOKU_CHECKOUT_PATH = "/checkout/v1/payment"
+DOKU_STATUS_PATH_TEMPLATE = "/orders/v1/status/{invoice_number}"
 ALLOWED_DOKU_ROOT_DOMAIN = "doku.com"
 
 
@@ -75,6 +76,26 @@ def generate_doku_signature(
     mac = hmac.new(secret_key.encode("utf-8"), component.encode("utf-8"), hashlib.sha256).digest()
     signature = "HMACSHA256=" + base64.b64encode(mac).decode("ascii")
     return digest, signature
+
+
+def generate_doku_get_signature(
+    client_id: str,
+    request_id: str,
+    request_timestamp: str,
+    request_target: str,
+    secret_key: str,
+) -> str:
+    """Compute DOKU Checkout v1 GET HMAC-SHA256 Signature header (without Digest)."""
+    component = "\n".join(
+        [
+            f"Client-Id:{client_id}",
+            f"Request-Id:{request_id}",
+            f"Request-Timestamp:{request_timestamp}",
+            f"Request-Target:{request_target}",
+        ]
+    )
+    mac = hmac.new(secret_key.encode("utf-8"), component.encode("utf-8"), hashlib.sha256).digest()
+    return "HMACSHA256=" + base64.b64encode(mac).decode("ascii")
 
 
 def verify_doku_signature(
@@ -219,6 +240,69 @@ def create_checkout_session(order: PaymentOrder, return_url: str) -> str:
     return validated_url
 
 
+def check_order_status(order: PaymentOrder) -> tuple[int, dict]:
+    """Query DOKU Check Status API for an order and idempotently settle terminal states."""
+    client_id = settings.DOKU_CLIENT_ID
+    secret_key = settings.DOKU_SECRET_KEY
+    if not client_id or not secret_key:
+        raise DokuError("DOKU credentials are not configured")
+
+    request_target = DOKU_STATUS_PATH_TEMPLATE.format(invoice_number=order.invoice_number)
+    request_id = str(uuid.uuid4())
+    request_timestamp = timezone.now().astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    signature = generate_doku_get_signature(
+        client_id=client_id,
+        request_id=request_id,
+        request_timestamp=request_timestamp,
+        request_target=request_target,
+        secret_key=secret_key,
+    )
+
+    headers = {
+        "Client-Id": client_id,
+        "Request-Id": request_id,
+        "Request-Timestamp": request_timestamp,
+        "Signature": signature,
+    }
+    endpoint = f"{settings.DOKU_BASE_URL.rstrip('/')}{request_target}"
+    response = requests.get(endpoint, headers=headers, timeout=15)
+    if response.status_code == 404:
+        return 200, {"status": "pending", "doku_status": "NOT_FOUND"}
+    response.raise_for_status()
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise DokuError("DOKU Check Status returned invalid JSON") from exc
+
+    if not isinstance(data, dict):
+        raise DokuError("DOKU Check Status response must be a JSON object")
+
+    tx_data = data.get("transaction") if isinstance(data.get("transaction"), dict) else {}
+    order_data = data.get("order") if isinstance(data.get("order"), dict) else {}
+    tx_status = str(tx_data.get("status") or "").strip().upper()
+    raw_amount = order_data.get("amount")
+    if raw_amount is None:
+        raw_amount = tx_data.get("amount")
+    if raw_amount is None:
+        raw_amount = order.amount_idr
+
+    try:
+        amount = Decimal(str(raw_amount))
+    except Exception as exc:
+        raise DokuError("DOKU Check Status returned invalid amount") from exc
+
+    if tx_status in ("SUCCESS", "FAILED", "EXPIRED"):
+        return settle_webhook_notification(
+            invoice_number=order.invoice_number,
+            amount=amount,
+            tx_status=tx_status,
+            payload=data,
+        )
+
+    return 200, {"status": "pending", "doku_status": tx_status or "PENDING"}
+
+
 def settle_webhook_notification(
     invoice_number: str,
     amount: Decimal,
@@ -254,6 +338,13 @@ def settle_webhook_notification(
         package = PACKAGES.get(order.package_code)
         if package is None:
             return 400, {"error": "Unsupported package code"}
+
+        if order.user_id is None:
+            order.status = PaymentOrder.Status.PAID
+            order.paid_at = timezone.now()
+            order.raw_webhook_payload = payload
+            order.save(update_fields=["status", "paid_at", "raw_webhook_payload"])
+            return 200, {"status": "paid_account_deleted"}
 
         user_model = get_user_model()
         user = user_model.objects.select_for_update().get(pk=order.user_id)

@@ -491,11 +491,12 @@ def test_generate_job_assets_sanitizes_csv_formula_injection_and_formats_indones
     )
 
     loaded_raw = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
-    assert loaded_raw.loc[0, "author"].startswith("'=")
+    # Author column is anonymized per job (neutralizing both PII and formula payloads)
+    assert loaded_raw.loc[0, "author"] == "User_001"
+    assert loaded_raw.loc[1, "author"] == "User_002"
+    assert loaded_raw.loc[2, "author"] == "User_003"
     assert loaded_raw.loc[0, "text"].startswith("'=")
-    assert loaded_raw.loc[1, "author"] == "'+admin"
     assert loaded_raw.loc[1, "text"] == "'@SUM(A1:A10)"
-    assert loaded_raw.loc[2, "author"] == "'-minus"
     assert loaded_raw.loc[2, "text"].startswith("'\t")
     # Numeric columns must remain untampered
     assert int(loaded_raw.loc[0, "like_count"]) == 1200

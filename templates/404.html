@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Halaman Tidak Ditemukan (404) | ApaKataPublik{% endblock %}
+{% block meta_description %}Halaman yang Anda cari tidak ditemukan di ApaKataPublik.{% endblock %}
+
+{% block content %}
+  <section class="card card-elevated max-w-xl mx-auto text-center py-10" aria-labelledby="error-404-title">
+    <p class="m-0 text-sm font-extrabold" style="color: var(--accent);">Error 404</p>
+    <h1 id="error-404-title" class="mt-2 mb-3 text-2xl sm:text-3xl font-extrabold" style="color: var(--text-primary);">
+      Halaman Tidak Ditemukan
+    </h1>
+    <p class="mt-0 mb-6 text-sm sm:text-base" style="color: var(--text-secondary);">
+      Tautan yang Anda buka tidak tersedia, sudah dipindahkan, atau berkas analisis telah melewati masa simpan 30 hari.
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-3">
+      <a href="{% url 'dashboard:home' %}" class="btn-primary">Kembali ke Beranda</a>
+      <a href="{% url 'dashboard:demo' %}" class="btn-secondary">Lihat Contoh Hasil</a>
+    </div>
+  </section>
+{% endblock %}
