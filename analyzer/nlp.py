@@ -130,11 +130,17 @@ _STEM_PROTECTED = frozenset(
     {
         "pemerintah",
         "pemerintahan",
+        "pejabat",
         "kebijakan",
         "perusahaan",
         "masyarakat",
         "kementerian",
         "keuangan",
+        "perekonomian",
+        "kepercayaan",
+        "pendidikan",
+        "kesehatan",
+        "kesejahteraan",
     }
 )
 

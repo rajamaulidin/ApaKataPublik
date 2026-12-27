@@ -627,20 +627,20 @@ def test_contrastive_keywords_and_sentiment_phrases_separate_topic_noise(tmp_pat
     from analyzer.nlp import preprocess_comments
 
     pos_comments = [
-        "Indonesia tetap optimis semoga ekonomi membaik cepat dan stabil!",
+        "Indonesia tetap optimis semoga ekonomi membaik cepat dan stabil! Thanks banget!",
         "Saham indonesia peluang bagus, semoga ekonomi membaik dan investor percaya.",
         "Banyak orang bahas indonesia dan saham, tapi saya percaya pasar modal membaik.",
         "Semoga ekonomi membaik terus, pemerintah makin transparan untuk pasar modal.",
         "Investor percaya pasar modal indonesia sangat bagus untuk jangka panjang.",
-        "Semoga ekonomi membaik dan saham kembali hijau pekan depan.",
+        "Semoga ekonomi membaik dan saham kembali hijau pekan depan. Terimakasih!",
     ]
     neg_comments = [
-        "Saham indonesia anjlok parah, tidak percaya pemerintah lagi sekarang.",
+        "Saham indonesia anjlok parah, tidak percaya pemerintah dan si pejabat lagi.",
         "Banyak orang rugi besar, pasar saham indonesia anjlok parah sekali.",
-        "Tidak percaya pemerintah mengurus ekonomi, masalah korupsi makin parah.",
-        "Saham anjlok parah karena masalah korupsi dan kebijakan tidak jelas.",
-        "Investor asing kabur, tidak percaya pemerintah dan saham anjlok parah.",
-        "Masalah korupsi merusak kepercayaan, saham indonesia anjlok parah.",
+        "Tidak percaya pemerintah mengurus ekonomi, pejabat dan masalah korupsi makin parah.",
+        "Saham anjlok parah karena masalah korupsi dan tidak pakai dolar yang jelas.",
+        "Kau lihat sendiri tidak pakai dolar, tidak percaya pemerintah dan saham anjlok parah.",
+        "Masalah korupsi merusak kepercayaan, pejabat bikin saham indonesia anjlok parah.",
     ]
     raw_records = [
         {
@@ -667,8 +667,14 @@ def test_contrastive_keywords_and_sentiment_phrases_separate_topic_noise(tmp_pat
     # Filler words must be stripped and 'pemerintah' must not be over-stemmed to 'perintah'
     assert "orang" not in prep.wordcloud_tokens
     assert "banyak" not in prep.wordcloud_tokens
+    assert "si" not in prep.wordcloud_tokens
+    assert "kau" not in prep.wordcloud_tokens
+    assert "thanks" not in prep.wordcloud_tokens
+    assert "terimakasih" not in prep.wordcloud_tokens
     assert "pemerintah" in prep.wordcloud_tokens
     assert "perintah" not in prep.wordcloud_tokens
+    assert "pejabat" in prep.wordcloud_tokens
+    assert "jabat" not in prep.wordcloud_tokens
 
     labeled_df = prep.clean_df.copy()
     labeled_df["sentiment"] = ["Positif"] * len(pos_comments) + ["Negatif"] * len(neg_comments)
@@ -702,5 +708,6 @@ def test_contrastive_keywords_and_sentiment_phrases_separate_topic_noise(tmp_pat
     neg_phrases = [p for p, _ in assets.top_phrases_negative]
     assert any("semoga ekonomi membaik" in p for p in pos_phrases)
     assert any("tidak percaya pemerintah" in p or "saham anjlok parah" in p for p in neg_phrases)
+    assert "tidak pakai" not in neg_phrases
     for phrase in pos_phrases + neg_phrases:
         assert 2 <= len(phrase.split()) <= 5

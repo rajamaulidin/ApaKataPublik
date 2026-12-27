@@ -73,6 +73,8 @@ _PHRASE_END_STOPWORDS = _PHRASE_START_STOPWORDS | frozenset(
         "belum", "blm", "jangan", "kurang", "sangat", "semoga", "mau", "bisa",
         "harus", "akan", "sudah", "udah", "masih", "sedang", "pernah", "punya",
         "sama", "lebih", "paling", "terlalu", "banget", "bgt", "sekali",
+        "pakai", "pake", "bikin", "ambil", "dapat", "dapet", "lihat", "liat",
+        "bilang", "bahas",
     }
 )
 _PHRASE_PURE_FILLERS = _PHRASE_END_STOPWORDS | frozenset(
