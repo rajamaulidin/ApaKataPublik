@@ -30,22 +30,47 @@ DEMO_PERCENTAGES = {
 DEMO_AVG_CONFIDENCE = 0.9084
 DEMO_HIGH_CONF_RATIO = 87.42
 
-DEMO_TOP_KEYWORDS: list[tuple[str, int]] = [
-    ("aplikasi", 342),
-    ("transaksi", 268),
+DEMO_TOP_KEYWORDS_POSITIVE: list[tuple[str, int]] = [
     ("mudah", 241),
     ("cepat", 215),
-    ("transfer", 184),
-    ("qris", 162),
-    ("layanan", 149),
-    ("saldo", 131),
-    ("update", 118),
-    ("fitur", 104),
+    ("transaksi", 204),
+    ("transfer", 168),
+    ("qris", 154),
+    ("bantu", 136),
+    ("lancar", 118),
+    ("praktis", 97),
+    ("aman", 89),
+    ("stabil", 76),
+    ("bersih", 68),
+    ("nyaman", 61),
+]
+
+DEMO_TOP_KEYWORDS_NEGATIVE: list[tuple[str, int]] = [
     ("login", 96),
-    ("bantu", 88),
-    ("aman", 79),
-    ("kendala", 71),
-    ("antarmuka", 64),
+    ("kendala", 84),
+    ("error", 79),
+    ("lambat", 72),
+    ("otp", 65),
+    ("update", 63),
+    ("gagal", 58),
+    ("loading", 51),
+    ("saldo", 47),
+    ("jaringan", 42),
+    ("ribet", 37),
+    ("keluar", 31),
+]
+
+DEMO_TOP_KEYWORDS: list[tuple[str, int]] = [
+    ("mudah", 241),
+    ("cepat", 215),
+    ("transaksi", 204),
+    ("transfer", 168),
+    ("qris", 154),
+    ("bantu", 136),
+    ("lancar", 118),
+    ("login", 96),
+    ("kendala", 84),
+    ("error", 79),
 ]
 
 DEMO_REPRESENTATIVE_COMMENTS: list[dict] = [
@@ -84,43 +109,58 @@ DEMO_REPRESENTATIVE_COMMENTS: list[dict] = [
 DEMO_CSV_PREVIEW_ROWS: list[dict] = [
     {
         "comment_id": "gp_demo_001",
+        "author": "User_001",
         "text_raw": "Sangat membantu utk transaksi harian & bayar QRIS, tampilannya bersih bgt!",
+        "status_prapemrosesan": "Lolos Analisis",
         "text_normalized": "sangat membantu untuk transaksi harian dan bayar qris tampilannya bersih banget",
+        "tokens_clean": "bantu transaksi hari bayar qris tampil bersih",
         "sentiment": "Positif",
         "tone": "positive",
         "confidence_score": "0,9742",
     },
     {
         "comment_id": "gp_demo_002",
+        "author": "User_002",
         "text_raw": "Habis update kemarin kok login pake sidik jari sering loading lama ya min?",
+        "status_prapemrosesan": "Lolos Analisis",
         "text_normalized": "habis update kemarin kok login pakai sidik jari sering loading lama ya admin",
+        "tokens_clean": "update login sidik jari loading lama",
         "sentiment": "Negatif",
         "tone": "negative",
         "confidence_score": "0,9415",
     },
     {
         "comment_id": "gp_demo_003",
+        "author": "User_003",
         "text_raw": "Min mau tanya batas maksimal transfer harian untuk kartu debit silver berapa ya?",
+        "status_prapemrosesan": "Lolos Analisis",
         "text_normalized": "admin mau tanya batas maksimal transfer harian untuk kartu debit silver berapa ya",
+        "tokens_clean": "tanya batas maksimal transfer hari kartu debit",
         "sentiment": "Netral",
         "tone": "neutral",
         "confidence_score": "0,8930",
     },
     {
         "comment_id": "gp_demo_004",
-        "text_raw": "Proses transfer antarbank jauh lebih lancar dan verifikasi biometrik terasa praktis.",
-        "text_normalized": "proses transfer antarbank jauh lebih lancar dan verifikasi biometrik terasa praktis",
-        "sentiment": "Positif",
-        "tone": "positive",
-        "confidence_score": "0,9618",
-    },
-    {
-        "comment_id": "gp_demo_005",
+        "author": "User_004",
         "text_raw": "Tolong perbaiki kendala OTP yang kadang terlambat masuk saat jam sibuk.",
+        "status_prapemrosesan": "Lolos Analisis",
         "text_normalized": "tolong perbaiki kendala otp yang kadang terlambat masuk saat jam sibuk",
+        "tokens_clean": "baik kendala otp lambat masuk jam sibuk",
         "sentiment": "Negatif",
         "tone": "negative",
         "confidence_score": "0,9287",
+    },
+    {
+        "comment_id": "gp_demo_005",
+        "author": "User_005",
+        "text_raw": "😂😂😂",
+        "status_prapemrosesan": "Kosong/Noise",
+        "text_normalized": "-",
+        "tokens_clean": "-",
+        "sentiment": "-",
+        "tone": "neutral",
+        "confidence_score": "-",
     },
 ]
 
@@ -129,11 +169,12 @@ DEMO_SUMMARY_TEXT = (
     f'"{DEMO_SOURCE_TITLE}": dari 1.250 komentar mentah, diperoleh 1.184 komentar bersih '
     'setelah membuang 24 duplikat dan 42 komentar kosong/noise. Hasil analisis menunjukkan '
     'mayoritas komentar bersentimen Positif, dengan rincian Positif 712 (60,14%), Netral 225 '
-    '(19,00%), dan Negatif 247 (20,86%). Kata kunci yang paling sering muncul: "aplikasi" (342), '
-    '"transaksi" (268), "mudah" (241), "cepat" (215), "transfer" (184). Rata-rata confidence score '
-    f'model ({MODEL_BENCHMARK_METADATA["model_name"]}, acuan {MODEL_BENCHMARK_METADATA["dataset"]} '
-    '93,20% Accuracy / 91,02% F1-Macro) sebesar 0,9084 (90,84%) dengan proporsi keyakinan tinggi '
-    '(>= 0,80) sebesar 87,42%.\n\n'
+    '(19,00%), dan Negatif 247 (20,86%). Kata kunci dominan pada komentar Positif: "mudah" (241), '
+    '"cepat" (215), "transaksi" (204), "transfer" (168), "qris" (154). Kata kunci dominan pada '
+    'komentar Negatif: "login" (96), "kendala" (84), "error" (79), "lambat" (72), "otp" (65). '
+    f'Rata-rata confidence score model ({MODEL_BENCHMARK_METADATA["model_name"]}, acuan '
+    f'{MODEL_BENCHMARK_METADATA["dataset"]} 93,20% Accuracy / 91,02% F1-Macro) sebesar 0,9084 '
+    '(90,84%) dengan proporsi keyakinan tinggi (>= 0,80) sebesar 87,42%.\n\n'
     'Contoh komentar positif:\n'
     '- "Sangat membantu untuk transaksi harian dan bayar QRIS di warung. Tampilan barunya juga bersih, cepat dibuka, dan mutasi rekening langsung muncul."\n'
     '- "Setelah pembaruan terakhir proses transfer antarbank jauh lebih lancar dan verifikasi biometrik terasa praktis saat terburu-buru."\n'
@@ -144,6 +185,9 @@ DEMO_SUMMARY_TEXT = (
 def build_demo_context() -> dict:
     """Assemble full template context for the public /demo/ page."""
     top_keywords = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS]
+    top_keywords_positive = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS_POSITIVE]
+    top_keywords_negative = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS_NEGATIVE]
+
     thesis_drafts = build_thesis_drafts(
         platform=DEMO_PLATFORM,
         source_title=DEMO_SOURCE_TITLE,
@@ -158,6 +202,8 @@ def build_demo_context() -> dict:
         avg_confidence=DEMO_AVG_CONFIDENCE,
         high_confidence_ratio=DEMO_HIGH_CONF_RATIO,
         top_keywords=top_keywords,
+        top_keywords_positive=top_keywords_positive,
+        top_keywords_negative=top_keywords_negative,
         representative_comments=DEMO_REPRESENTATIVE_COMMENTS,
         benchmark=MODEL_BENCHMARK_METADATA,
     )
@@ -207,6 +253,8 @@ def build_demo_context() -> dict:
         "avg_confidence_pct_display": "90,84%",
         "high_confidence_ratio_display": "87,42%",
         "top_keywords": top_keywords,
+        "top_keywords_positive": top_keywords_positive,
+        "top_keywords_negative": top_keywords_negative,
         "representative_comments": DEMO_REPRESENTATIVE_COMMENTS,
         "csv_preview_rows": DEMO_CSV_PREVIEW_ROWS,
         "bab4_summary": DEMO_SUMMARY_TEXT,

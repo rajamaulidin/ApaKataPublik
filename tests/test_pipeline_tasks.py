@@ -134,12 +134,17 @@ def test_run_analysis_job_happy_path(tmp_path, monkeypatch):
     assert job.assets_expired_at is not None
     assert abs((job.assets_expired_at - job.completed_at) - timedelta(days=30)) < timedelta(seconds=5)
 
+    assert job.raw_csv_path == ""
+    assert job.clean_csv_path is None
+    assert job.wordcloud_png_path is None
+    assert job.sentiment_summary.get("top_keywords_positive")
+    assert job.sentiment_summary.get("top_keywords_negative")
+
     for path_value in (
-        job.raw_csv_path,
-        job.clean_csv_path,
         job.labeled_csv_path,
         job.chart_dist_png_path,
-        job.wordcloud_png_path,
+        job.wordcloud_pos_png_path,
+        job.wordcloud_neg_png_path,
     ):
         assert path_value
         assert path_value.startswith(f"{job.id}/")
@@ -220,15 +225,17 @@ def test_run_analysis_job_zero_clean_comments_completes_without_refund(tmp_path,
     assert job.raw_count == 3
     assert job.empty_removed_count == 3
     assert job.clean_count == 0
-    assert job.raw_csv_path == f"{job.id}/raw.csv"
-    assert (tmp_path / job.raw_csv_path).is_file()
+    assert job.raw_csv_path == ""
     assert job.clean_csv_path is None
-    assert job.labeled_csv_path is None
+    assert job.labeled_csv_path == f"{job.id}/hasil_analisis.csv"
+    assert (tmp_path / job.labeled_csv_path).is_file()
     assert job.chart_dist_png_path is None
     assert job.wordcloud_png_path is None
+    assert job.wordcloud_pos_png_path is None
+    assert job.wordcloud_neg_png_path is None
     assert job.sentiment_summary is None
     assert job.avg_confidence is None
-    assert "raw.csv" in job.bab4_summary
+    assert "hasil_analisis.csv" in job.bab4_summary
     assert job.refunded_at is None
     assert job.completed_at is not None
     assert job.assets_expired_at is not None

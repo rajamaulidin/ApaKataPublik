@@ -218,7 +218,7 @@
           Dari {{ raw_count_display }} komentar mentah yang berhasil ditarik, seluruhnya tereliminasi pada tahap pembersihan ({{ dup_removed_display }} komentar duplikat dan {{ empty_removed_display }} komentar kosong, tautan spam, atau karakter non-informatif). Oleh karena itu, pelabelan sentimen, grafik distribusi, dan Word Cloud tidak dibuat.
         </p>
         <p class="mt-0 mb-0 text-sm font-semibold">
-          Langkah selanjutnya: Anda tetap dapat mengunduh berkas data mentah (raw.csv) untuk kebutuhan audit penelitian, atau menganalisis sumber lain yang memiliki komentar lebih informatif.
+          Langkah selanjutnya: Anda tetap dapat mengunduh berkas <code>hasil_analisis.csv</code> yang memuat data tahap awal beserta status prapemrosesan untuk kebutuhan audit penelitian, atau menganalisis sumber lain yang memiliki komentar lebih informatif.
         </p>
       </section>
 
@@ -226,10 +226,10 @@
         <h2 id="downloads-empty-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
           Unduhan Berkas Tersedia
         </h2>
-        {% if has_raw_csv %}
+        {% if has_full_csv %}
           <div class="downloads-grid">
-            <a href="{% url 'dashboard:download_asset' job.id 'raw_csv' %}" class="btn-primary">
-              Download CSV Data Mentah (raw.csv)
+            <a href="{% url 'dashboard:download_asset' job.id full_csv_asset_type %}" class="btn-primary">
+              Unduh Dataset Lengkap (CSV)
             </a>
           </div>
         {% else %}
@@ -327,50 +327,76 @@
         </div>
       </section>
 
-      {% if top_keywords %}
+      {% if top_keywords_positive or top_keywords_negative or top_keywords %}
         <section class="card mb-6" aria-labelledby="keywords-heading">
-          <h2 id="keywords-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
-            Kata Kunci Paling Sering Muncul (Setelah Pembersihan &amp; Stemming)
+          <h2 id="keywords-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
+            Kata Kunci Paling Sering Muncul (Positif vs Negatif)
           </h2>
-          <div class="flex flex-wrap gap-2">
-            {% for kw in top_keywords %}
-              <span class="keyword-chip">
-                <strong>{{ kw.word }}</strong>
-                <span style="color: var(--text-secondary);">({{ kw.count }})</span>
-              </span>
-            {% endfor %}
+          <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+            Kata kunci diekstrak terpisah dari komentar bersentimen Positif dan Negatif setelah penghapusan stopwords serta stemming Sastrawi.
+          </p>
+          <div class="charts-grid">
+            <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
+              <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--pos-text);">
+                Kata Kunci Komentar Positif
+              </h3>
+              {% if top_keywords_positive %}
+                <div class="flex flex-wrap gap-2">
+                  {% for kw in top_keywords_positive %}
+                    <span class="keyword-chip" style="border-color: var(--pos-border);">
+                      <strong style="color: var(--pos-text);">{{ kw.word }}</strong>
+                      <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+                    </span>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                  Belum ada kata kunci dominan pada kelompok komentar Positif.
+                </p>
+              {% endif %}
+            </div>
+
+            <div class="stat-box" style="background-color: var(--neg-bg); border-color: var(--neg-border);">
+              <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--neg-text);">
+                Kata Kunci Komentar Negatif
+              </h3>
+              {% if top_keywords_negative %}
+                <div class="flex flex-wrap gap-2">
+                  {% for kw in top_keywords_negative %}
+                    <span class="keyword-chip" style="border-color: var(--neg-border);">
+                      <strong style="color: var(--neg-text);">{{ kw.word }}</strong>
+                      <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+                    </span>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                  Belum ada kata kunci dominan pada kelompok komentar Negatif.
+                </p>
+              {% endif %}
+            </div>
           </div>
         </section>
       {% endif %}
 
       <section class="card mb-6" aria-labelledby="downloads-heading">
         <h2 id="downloads-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
-          Unduh Data CSV &amp; Visualisasi PNG (300 DPI)
+          Unduh Dataset Lengkap (CSV) &amp; Visualisasi PNG (300 DPI)
         </h2>
         <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
-          Semua berkas disimpan privat khusus untuk akun Anda dan tersedia selama 30 hari
+          1 berkas CSV memuat seluruh alur olah data mulai dari tahap ekstraksi mentah (teranonimisasi), status dan hasil prapemrosesan, token bersih, hingga label sentimen dan skor keyakinan. Berkas disimpan privat selama 30 hari
           {% if job.assets_expired_at %}(hingga {{ job.assets_expired_at|date:"d M Y" }}){% endif %}.
         </p>
 
-        {% if assets_expired or not has_raw_csv %}
+        {% if assets_expired or not has_full_csv %}
           <div class="rounded-xl p-4 tone-warning" role="status">
             Berkas unduhan CSV dan PNG untuk analisis ini telah melewati masa penyimpanan 30 hari dan dibersihkan otomatis. Ringkasan statistik dan contoh komentar tetap tersimpan di halaman ini.
           </div>
         {% else %}
           <div class="downloads-grid mb-6">
-            {% if has_raw_csv %}
-              <a href="{% url 'dashboard:download_asset' job.id 'raw_csv' %}" class="btn-secondary">
-                Download Data Mentah (raw.csv)
-              </a>
-            {% endif %}
-            {% if has_clean_csv %}
-              <a href="{% url 'dashboard:download_asset' job.id 'clean_csv' %}" class="btn-secondary">
-                Download Data Bersih (clean.csv)
-              </a>
-            {% endif %}
-            {% if has_labeled_csv %}
-              <a href="{% url 'dashboard:download_asset' job.id 'labeled_csv' %}" class="btn-primary">
-                Download Data Berlabel (labeled.csv)
+            {% if has_full_csv %}
+              <a href="{% url 'dashboard:download_asset' job.id full_csv_asset_type %}" class="btn-primary">
+                Unduh Dataset Lengkap (CSV)
               </a>
             {% endif %}
             {% if has_chart_png %}
@@ -378,44 +404,91 @@
                 Download Grafik Distribusi (PNG 300 DPI)
               </a>
             {% endif %}
-            {% if has_wordcloud_png %}
+            {% if has_wordcloud_pos_png %}
+              <a href="{% url 'dashboard:download_asset' job.id 'wordcloud_pos_png' %}" class="btn-secondary">
+                Download Word Cloud Positif (PNG 300 DPI)
+              </a>
+            {% endif %}
+            {% if has_wordcloud_neg_png %}
+              <a href="{% url 'dashboard:download_asset' job.id 'wordcloud_neg_png' %}" class="btn-secondary">
+                Download Word Cloud Negatif (PNG 300 DPI)
+              </a>
+            {% elif has_wordcloud_png %}
               <a href="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}" class="btn-secondary">
                 Download Word Cloud (PNG 300 DPI)
               </a>
             {% endif %}
           </div>
 
-          {% if has_chart_png or has_wordcloud_png %}
+          {% if has_chart_png %}
+            <figure class="m-0 mb-4 stat-box">
+              <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+                Pratinjau Grafik Distribusi Sentimen (PNG 300 DPI)
+              </figcaption>
+              <img
+                src="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}?inline=1"
+                alt="Grafik distribusi sentimen resolusi tinggi untuk {{ job.source_title|default:job.source_id }}"
+                width="850"
+                height="520"
+                class="w-full h-auto rounded-lg"
+                style="max-width: 760px; display: block; margin: 0 auto;"
+              />
+            </figure>
+          {% endif %}
+
+          {% if has_wordcloud_pos_png or has_wordcloud_neg_png %}
             <div class="charts-grid">
-              {% if has_chart_png %}
-                <figure class="m-0 stat-box">
-                  <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
-                    Pratinjau Grafik Distribusi PNG
-                  </figcaption>
+              <figure class="m-0 stat-box" style="border-color: var(--pos-border);">
+                <figcaption class="mb-2 text-sm font-bold" style="color: var(--pos-text);">
+                  Pratinjau Word Cloud Komentar Positif (PNG 300 DPI)
+                </figcaption>
+                {% if has_wordcloud_pos_png %}
                   <img
-                    src="{% url 'dashboard:download_asset' job.id 'chart_dist_png' %}?inline=1"
-                    alt="Grafik distribusi sentimen resolusi tinggi untuk {{ job.source_title|default:job.source_id }}"
-                    width="850"
-                    height="520"
-                    class="w-full h-auto rounded-lg"
-                  />
-                </figure>
-              {% endif %}
-              {% if has_wordcloud_png %}
-                <figure class="m-0 stat-box">
-                  <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
-                    Pratinjau Word Cloud PNG
-                  </figcaption>
-                  <img
-                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}?inline=1"
-                    alt="Word cloud kata kunci dominan untuk {{ job.source_title|default:job.source_id }}"
+                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_pos_png' %}?inline=1"
+                    alt="Word cloud kata kunci komentar positif untuk {{ job.source_title|default:job.source_id }}"
                     width="1000"
                     height="563"
                     class="w-full h-auto rounded-lg"
                   />
-                </figure>
-              {% endif %}
+                {% else %}
+                  <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                    Tidak tersedia karena belum ada kata kunci memadai pada komentar Positif.
+                  </p>
+                {% endif %}
+              </figure>
+
+              <figure class="m-0 stat-box" style="border-color: var(--neg-border);">
+                <figcaption class="mb-2 text-sm font-bold" style="color: var(--neg-text);">
+                  Pratinjau Word Cloud Komentar Negatif (PNG 300 DPI)
+                </figcaption>
+                {% if has_wordcloud_neg_png %}
+                  <img
+                    src="{% url 'dashboard:download_asset' job.id 'wordcloud_neg_png' %}?inline=1"
+                    alt="Word cloud kata kunci komentar negatif untuk {{ job.source_title|default:job.source_id }}"
+                    width="1000"
+                    height="563"
+                    class="w-full h-auto rounded-lg"
+                  />
+                {% else %}
+                  <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                    Tidak tersedia karena belum ada kata kunci memadai pada komentar Negatif.
+                  </p>
+                {% endif %}
+              </figure>
             </div>
+          {% elif has_wordcloud_png %}
+            <figure class="m-0 stat-box">
+              <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+                Pratinjau Word Cloud PNG
+              </figcaption>
+              <img
+                src="{% url 'dashboard:download_asset' job.id 'wordcloud_png' %}?inline=1"
+                alt="Word cloud kata kunci dominan untuk {{ job.source_title|default:job.source_id }}"
+                width="1000"
+                height="563"
+                class="w-full h-auto rounded-lg"
+              />
+            </figure>
           {% endif %}
         {% endif %}
       </section>

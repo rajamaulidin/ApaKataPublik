@@ -6,6 +6,8 @@ venv
 !.env.example
 .worktrees
 .superpowers
+docs/superpowers
+anti-slop
 private_storage
 staticfiles
 media

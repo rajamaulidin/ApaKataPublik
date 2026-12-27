@@ -27,6 +27,8 @@ ASSET_PATH_FIELDS = (
     "labeled_csv_path",
     "chart_dist_png_path",
     "wordcloud_png_path",
+    "wordcloud_pos_png_path",
+    "wordcloud_neg_png_path",
 )
 _SENSITIVE_QUERY_PARAM_RE = re.compile(r"(?i)\b(api_key|access_token|key|token|secret)=([^\s&\"'>)]+)")
 
@@ -169,6 +171,12 @@ def run_analysis_job(job_id: str) -> str:
             if not sentiment_summary.get("top_keywords") and assets.top_keywords:
                 sentiment_summary["top_keywords"] = [[w, c] for w, c in assets.top_keywords]
                 summary_updated = True
+            if assets.top_keywords_positive:
+                sentiment_summary["top_keywords_positive"] = [[w, c] for w, c in assets.top_keywords_positive]
+                summary_updated = True
+            if assets.top_keywords_negative:
+                sentiment_summary["top_keywords_negative"] = [[w, c] for w, c in assets.top_keywords_negative]
+                summary_updated = True
             if assets.representative_comments:
                 sentiment_summary["representative_comments"] = assets.representative_comments
                 summary_updated = True
@@ -183,9 +191,11 @@ def run_analysis_job(job_id: str) -> str:
             bab4_summary=assets.bab4_summary,
             raw_csv_path=assets.raw_csv_path,
             clean_csv_path=assets.clean_csv_path,
-            labeled_csv_path=assets.labeled_csv_path,
+            labeled_csv_path=assets.full_csv_path,
             chart_dist_png_path=assets.chart_dist_png_path,
             wordcloud_png_path=assets.wordcloud_png_path,
+            wordcloud_pos_png_path=assets.wordcloud_pos_png_path,
+            wordcloud_neg_png_path=assets.wordcloud_neg_png_path,
             completed_at=completed_at,
             assets_expired_at=completed_at + timedelta(days=ASSET_RETENTION_DAYS),
             **extra_complete_fields,

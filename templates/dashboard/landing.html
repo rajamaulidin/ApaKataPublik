@@ -293,11 +293,10 @@
           Berkas siap unduh di setiap analisis:
         </p>
         <div class="chip-row mb-4">
-          <span class="mini-chip">raw.csv</span>
-          <span class="mini-chip">clean.csv</span>
-          <span class="mini-chip">labeled.csv</span>
+          <span class="mini-chip">hasil_analisis.csv</span>
           <span class="mini-chip">Grafik PNG 300 DPI</span>
-          <span class="mini-chip">Word Cloud PNG</span>
+          <span class="mini-chip">Word Cloud Positif</span>
+          <span class="mini-chip">Word Cloud Negatif</span>
           <span class="mini-chip">Draf Bab III &amp; IV</span>
         </div>
         <a href="{% url 'dashboard:demo' %}" class="btn-secondary w-full">
@@ -345,10 +344,10 @@
           <span class="workflow-num" aria-hidden="true">03</span>
           <div>
             <h3 class="mt-0 mb-1 text-base font-extrabold" style="color: var(--text-primary);">
-              Unduh 3 file CSV, gambar PNG 300 DPI, dan draf skripsi
+              Unduh 1 CSV lengkap, Word Cloud Positif/Negatif 300 DPI, dan draf skripsi
             </h3>
             <p class="m-0 text-sm" style="color: var(--text-secondary);">
-              Buka raw.csv, clean.csv, dan labeled.csv langsung di Excel, SPSS, atau Python. Gunakan grafik PNG 300 DPI beserta draf Bab III dan Bab IV yang dilengkapi daftar pustaka APA 7.
+              Buka hasil_analisis.csv (memuat data mentah teranonimisasi, hasil prapemrosesan, token, dan label sentimen dalam 1 file) langsung di Excel, SPSS, atau Python, lengkap dengan grafik PNG 300 DPI dan draf Bab III-IV berdaftar pustaka APA 7.
             </p>
           </div>
         </li>

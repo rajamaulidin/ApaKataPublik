@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 import html
 import inspect
@@ -23,6 +23,19 @@ STOPWORDS_PATH = DATA_DIR / "stopwords_id.txt"
 RAW_COLUMNS = ["comment_id", "author", "text", "like_count", "published_at", "rating"]
 CLEAN_COLUMNS = ["comment_id", "text_raw", "text_normalized", "tokens_clean"]
 LABELED_COLUMNS = [*CLEAN_COLUMNS, "sentiment", "confidence_score"]
+FULL_CSV_COLUMNS = [
+    "comment_id",
+    "author",
+    "published_at",
+    "like_count",
+    "rating",
+    "text_raw",
+    "status_prapemrosesan",
+    "text_normalized",
+    "tokens_clean",
+    "sentiment",
+    "confidence_score",
+]
 SENTIMENT_LABELS = ("Positif", "Netral", "Negatif")
 
 DEFAULT_ID2LABEL: dict[int, str] = {
@@ -82,6 +95,7 @@ class PreprocessingOutput:
     empty_removed_count: int
     clean_count: int
     wordcloud_tokens: list[str]
+    row_statuses: list[str] = field(default_factory=list)
 
 
 @lru_cache(maxsize=1)
@@ -185,6 +199,7 @@ def preprocess_comments(raw_records: list[dict]) -> PreprocessingOutput:
     seen_texts: set[str] = set()
     clean_rows: list[dict] = []
     wordcloud_tokens: list[str] = []
+    row_statuses: list[str] = []
     empty_removed_count = 0
     duplicate_removed_count = 0
 
@@ -193,17 +208,20 @@ def preprocess_comments(raw_records: list[dict]) -> PreprocessingOutput:
         cleaned = _clean_raw_text(raw_text)
         if not cleaned:
             empty_removed_count += 1
+            row_statuses.append("Kosong/Noise")
             continue
 
         dedup_key = cleaned.lower()
         if dedup_key in seen_texts:
             duplicate_removed_count += 1
+            row_statuses.append("Duplikat")
             continue
         seen_texts.add(dedup_key)
 
         text_normalized = _normalize_text(cleaned, slang_map)
         tokens = _extract_clean_tokens(text_normalized, stopwords)
         wordcloud_tokens.extend(tokens)
+        row_statuses.append("Lolos Analisis")
 
         clean_rows.append(
             {
@@ -223,6 +241,7 @@ def preprocess_comments(raw_records: list[dict]) -> PreprocessingOutput:
         empty_removed_count=empty_removed_count,
         clean_count=len(clean_rows),
         wordcloud_tokens=wordcloud_tokens,
+        row_statuses=row_statuses,
     )
 
 

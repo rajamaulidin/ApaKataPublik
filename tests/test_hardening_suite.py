@@ -402,11 +402,11 @@ def test_csv_author_anonymization_consistent_and_handles_blank_authors(tmp_path)
         avg_confidence=0.95,
         storage_root=tmp_path,
     )
-    loaded = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
+    loaded = pd.read_csv(tmp_path / assets.full_csv_path, encoding="utf-8-sig")
     assert loaded.loc[0, "author"] == "User_001"
     assert loaded.loc[1, "author"] == "User_001"
     assert loaded.loc[2, "author"] == "Anonim"
-    assert "Budi Real Name" not in (tmp_path / assets.raw_csv_path).read_text(encoding="utf-8-sig")
+    assert "Budi Real Name" not in (tmp_path / assets.full_csv_path).read_text(encoding="utf-8-sig")
 
 
 def test_non_standard_indonesian_slang_sarcasm_and_emoji_only_preprocessing():

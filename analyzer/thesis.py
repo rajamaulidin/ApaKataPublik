@@ -94,6 +94,8 @@ def build_thesis_drafts(
     top_keywords: list[dict] | list[tuple[str, int]] | None,
     representative_comments: list[dict] | None,
     benchmark: dict | None = None,
+    top_keywords_positive: list[dict] | list[tuple[str, int]] | None = None,
+    top_keywords_negative: list[dict] | list[tuple[str, int]] | None = None,
 ) -> dict[str, str]:
     """Generate ready-to-paste Indonesian thesis drafts for Bab III (Metodologi) and Bab IV (Hasil & Pembahasan)."""
     platform_meta = _resolve_platform_meta(platform)
@@ -134,9 +136,9 @@ def build_thesis_drafts(
         f"Objek data dalam penelitian ini berupa {platform_meta['data_unit']} yang bersumber dari "
         f"\"{title_label}\"{url_clause}. Pengumpulan data dilakukan melalui {platform_meta['collection_method']} "
         f"dengan kriteria pengurutan \"{sort_label}\". Dari proses ekstraksi tersebut terkumpul "
-        f"sebanyak {_fmt_int(raw_n)} komentar mentah (tersimpan pada berkas raw.csv dengan kolom "
-        f"penulis teranonimisasi menjadi pseudonim User_001 dst. sesuai etika privasi dan UU PDP "
-        f"untuk keperluan audit data penelitian).\n\n"
+        f"sebanyak {_fmt_int(raw_n)} komentar mentah (tersimpan terpadu pada berkas hasil_analisis.csv "
+        f"dengan kolom penulis teranonimisasi menjadi pseudonim User_001 dst. sesuai etika privasi "
+        f"dan UU PDP untuk keperluan audit data penelitian).\n\n"
         f"3.3 Tahapan Prapemrosesan Teks (Text Preprocessing)\n"
         f"Komentar media sosial bersifat tidak terstruktur dan banyak mengandung singkatan, emoji, "
         f"tautan, maupun duplikasi. Oleh karena itu, seluruh data mentah melalui tahapan "
@@ -168,7 +170,8 @@ def build_thesis_drafts(
         f"anotasi manual (ground truth), tingkat keandalan pelabelan pada dataset penelitian ini "
         f"dipantau melalui rata-rata confidence score dan proporsi prediksi berkeyakinan tinggi "
         f"(>= 0,80), disertai pemeriksaan kualitatif terhadap contoh komentar representatif serta "
-        f"penyediaan berkas raw.csv, clean.csv, dan labeled.csv untuk validasi manual peneliti.\n\n"
+        f"penyediaan 1 berkas terpadu hasil_analisis.csv (tahap mentah, prapemrosesan, tokenisasi, "
+        f"hingga pelabelan sentimen) untuk validasi manual peneliti.\n\n"
         f"{references_text}"
     )
 
@@ -221,21 +224,47 @@ def build_thesis_drafts(
             "yang cukup berimbang terhadap objek penelitian."
         )
 
-    # Normalize top_keywords whether list of dicts or list of tuples
-    normalized_kw: list[tuple[str, int]] = []
-    for item in (top_keywords or [])[:10]:
-        if isinstance(item, dict) and "word" in item:
-            normalized_kw.append((str(item["word"]), int(item.get("count", 0))))
-        elif isinstance(item, (list, tuple)) and len(item) >= 2:
-            normalized_kw.append((str(item[0]), int(item[1])))
+    def _norm_kw_list(items) -> list[tuple[str, int]]:
+        out: list[tuple[str, int]] = []
+        for item in (items or [])[:10]:
+            if isinstance(item, dict) and "word" in item:
+                out.append((str(item["word"]), int(item.get("count", 0))))
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                out.append((str(item[0]), int(item[1])))
+        return out
 
-    if normalized_kw:
+    normalized_kw = _norm_kw_list(top_keywords)
+    normalized_pos_kw = _norm_kw_list(top_keywords_positive)
+    normalized_neg_kw = _norm_kw_list(top_keywords_negative)
+
+    if normalized_pos_kw or normalized_neg_kw:
+        pos_clause = (
+            "Pada kelompok komentar Positif, kata kunci dominan meliputi "
+            + ", ".join(f'"{w}" ({_fmt_int(c)} kali)' for w, c in normalized_pos_kw[:6])
+            + "."
+            if normalized_pos_kw
+            else "Pada kelompok komentar Positif tidak ditemukan kata kunci dominan yang signifikan."
+        )
+        neg_clause = (
+            "Sementara pada kelompok komentar Negatif, kata kunci dominan meliputi "
+            + ", ".join(f'"{w}" ({_fmt_int(c)} kali)' for w, c in normalized_neg_kw[:6])
+            + "."
+            if normalized_neg_kw
+            else "Sementara pada kelompok komentar Negatif tidak ditemukan kata kunci dominan yang signifikan."
+        )
+        kw_paragraph = (
+            f"Berdasarkan frekuensi kemunculan kata pada korpus bersih setelah penghapusan stopwords "
+            f"dan stemming Sastrawi (Adriani et al., 2007), pola kata kunci dipetakan terpisah menurut "
+            f"polaritas sentimen. {pos_clause} {neg_clause} Visualisasi lengkap masing-masing kelompok "
+            f"disajikan pada Gambar 4.2 (Word Cloud Positif) dan Gambar 4.3 (Word Cloud Negatif)."
+        )
+    elif normalized_kw:
         kw_inline = ", ".join(f'"{w}" ({_fmt_int(c)} kali)' for w, c in normalized_kw[:7])
         kw_paragraph = (
             f"Berdasarkan frekuensi kemunculan kata pada korpus bersih setelah penghapusan stopwords "
             f"dan stemming Sastrawi (Adriani et al., 2007), kata kunci yang paling dominan meliputi: "
             f"{kw_inline}. Pola kata kunci ini mencerminkan tema atau aspek utama yang paling sering "
-            f"diperbincangkan oleh warganet (lihat Gambar 4.2 Word Cloud Kata Kunci Dominan)."
+            f"diperbincangkan oleh warganet (lihat Gambar 4.2 Word Cloud Positif dan Gambar 4.3 Word Cloud Negatif)."
         )
     else:
         kw_paragraph = (
@@ -286,10 +315,10 @@ def build_thesis_drafts(
         f"sehingga diperoleh {_fmt_int(clean_n)} komentar bersih ({_fmt_dec(retention_pct)}% dari "
         f"data mentah) yang siap diklasifikasikan.\n\n"
         f"Ringkasan Statistik Prapemrosesan Data (Tabel 4.1):\n"
-        f"- Komentar Mentah Ditarik (raw.csv): {_fmt_int(raw_n)} komentar (100,00%)\n"
+        f"- Komentar Mentah Ditarik (Tahap 1): {_fmt_int(raw_n)} komentar (100,00%)\n"
         f"- Komentar Duplikat Dibuang: {_fmt_int(dup_n)} komentar\n"
         f"- Komentar Kosong / Noise Dibuang: {_fmt_int(empty_n)} komentar\n"
-        f"- Data Bersih Dianalisis (clean.csv): {_fmt_int(clean_n)} komentar ({_fmt_dec(retention_pct)}%)\n\n"
+        f"- Data Bersih Dianalisis (Tahap 2-3): {_fmt_int(clean_n)} komentar ({_fmt_dec(retention_pct)}%)\n\n"
         f"4.2 Hasil Klasifikasi Distribusi Sentimen\n"
         f"Seluruh {_fmt_int(clean_n)} komentar bersih diklasifikasikan ke dalam tiga kelas "
         f"polaritas opini menurut Liu (2012) menggunakan model {model_name} (Wongso, 2020). "
@@ -314,7 +343,7 @@ def build_thesis_drafts(
         f"menimbulkan kesalahan klasifikasi (misclassification) sebagaimana dibahas oleh Liu (2012); "
         f"dan (2) pelabelan dilakukan secara otomatis tanpa anotasi manual penuh oleh pakar bahasa. "
         f"Untuk penelitian lanjutan, "
-        f"peneliti dapat mengambil sampel acak dari berkas labeled.csv guna melakukan uji kesepakatan "
+        f"peneliti dapat mengambil sampel acak dari berkas hasil_analisis.csv guna melakukan uji kesepakatan "
         f"anotator (inter-annotator agreement) atau fine-tuning tambahan pada domain spesifik.\n\n"
         f"{references_text}"
     )

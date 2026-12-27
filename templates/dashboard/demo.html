@@ -187,7 +187,7 @@
         Mode Pratinjau Publik &middot; Tanpa Login
       </p>
       <p class="m-0 text-sm sm:text-base font-semibold" style="color: var(--text-primary);">
-        Contoh lengkap keluaran ApaKataPublik: statistik pembersihan, grafik interaktif, Word Cloud 300 DPI, pratinjau CSV, dan draf skripsi Bab III &amp; IV.
+        Contoh lengkap keluaran ApaKataPublik: statistik pembersihan, grafik interaktif, Word Cloud Positif &amp; Negatif 300 DPI, pratinjau 1 CSV terpadu, dan draf skripsi Bab III &amp; IV.
       </p>
     </div>
     {% if request.user.is_authenticated %}
@@ -318,47 +318,85 @@
   </section>
 
   <section class="card mb-6" aria-labelledby="keywords-heading">
-    <h2 id="keywords-heading" class="mt-0 mb-3 text-lg font-extrabold" style="color: var(--text-primary);">
-      Kata Kunci Paling Sering Muncul (Setelah Pembersihan &amp; Stemming)
+    <h2 id="keywords-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
+      Kata Kunci Paling Sering Muncul (Positif vs Negatif)
     </h2>
-    <div class="flex flex-wrap gap-2">
-      {% for kw in top_keywords %}
-        <span class="keyword-chip">
-          <strong>{{ kw.word }}</strong>
-          <span style="color: var(--text-secondary);">({{ kw.count }})</span>
-        </span>
-      {% endfor %}
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Kata kunci dipisahkan antara komentar Positif dan Negatif agar pemicu kepuasan dan keluhan publik langsung terlihat jelas.
+    </p>
+    <div class="charts-grid">
+      <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
+        <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--pos-text);">
+          Kata Kunci Komentar Positif
+        </h3>
+        <div class="flex flex-wrap gap-2">
+          {% for kw in top_keywords_positive %}
+            <span class="keyword-chip" style="border-color: var(--pos-border);">
+              <strong style="color: var(--pos-text);">{{ kw.word }}</strong>
+              <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+            </span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="stat-box" style="background-color: var(--neg-bg); border-color: var(--neg-border);">
+        <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--neg-text);">
+          Kata Kunci Komentar Negatif
+        </h3>
+        <div class="flex flex-wrap gap-2">
+          {% for kw in top_keywords_negative %}
+            <span class="keyword-chip" style="border-color: var(--neg-border);">
+              <strong style="color: var(--neg-text);">{{ kw.word }}</strong>
+              <span style="color: var(--text-secondary);">({{ kw.count }})</span>
+            </span>
+          {% endfor %}
+        </div>
+      </div>
     </div>
   </section>
 
   <section class="card mb-6" aria-labelledby="assets-heading">
     <h2 id="assets-heading" class="mt-0 mb-2 text-lg font-extrabold" style="color: var(--text-primary);">
-      Pratinjau Gambar PNG (300 DPI) &amp; Struktur Tabel CSV
+      Pratinjau Gambar PNG (300 DPI) &amp; Struktur 1 CSV Terpadu
     </h2>
     <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
-      Pada setiap analisis asli, Anda dapat mengunduh 3 berkas CSV UTF-8 (<code>raw.csv</code>, <code>clean.csv</code>, <code>labeled.csv</code>) serta 2 gambar PNG 300 DPI berikut secara langsung.
+      Pada setiap analisis asli, Anda memperoleh 1 berkas CSV lengkap (<code>hasil_analisis.csv</code>) dari tahap ekstraksi mentah hingga pelabelan sentimen serta 3 gambar PNG 300 DPI berikut.
     </p>
 
+    <figure class="m-0 mb-4 stat-box">
+      <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
+        Contoh Grafik Distribusi Sentimen PNG (300 DPI)
+      </figcaption>
+      <img
+        src="{% static 'dashboard/demo/chart_distribution.png' %}"
+        alt="Contoh grafik distribusi sentimen PNG 300 DPI"
+        width="850"
+        height="520"
+        class="w-full h-auto rounded-lg"
+        style="max-width: 760px; display: block; margin: 0 auto;"
+      />
+    </figure>
+
     <div class="charts-grid mb-6">
-      <figure class="m-0 stat-box">
-        <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
-          Contoh Grafik Distribusi PNG (300 DPI)
+      <figure class="m-0 stat-box" style="border-color: var(--pos-border);">
+        <figcaption class="mb-2 text-sm font-bold" style="color: var(--pos-text);">
+          Contoh Word Cloud Komentar Positif (PNG 300 DPI)
         </figcaption>
         <img
-          src="{% static 'dashboard/demo/chart_distribution.png' %}"
-          alt="Contoh grafik distribusi sentimen PNG 300 DPI"
-          width="850"
-          height="520"
+          src="{% static 'dashboard/demo/wordcloud_positive.png' %}"
+          alt="Contoh Word Cloud komentar positif PNG 300 DPI"
+          width="1000"
+          height="563"
           class="w-full h-auto rounded-lg"
         />
       </figure>
-      <figure class="m-0 stat-box">
-        <figcaption class="mb-2 text-sm font-bold" style="color: var(--text-primary);">
-          Contoh Word Cloud PNG (300 DPI)
+      <figure class="m-0 stat-box" style="border-color: var(--neg-border);">
+        <figcaption class="mb-2 text-sm font-bold" style="color: var(--neg-text);">
+          Contoh Word Cloud Komentar Negatif (PNG 300 DPI)
         </figcaption>
         <img
-          src="{% static 'dashboard/demo/wordcloud.png' %}"
-          alt="Contoh Word Cloud kata kunci dominan PNG 300 DPI"
+          src="{% static 'dashboard/demo/wordcloud_negative.png' %}"
+          alt="Contoh Word Cloud komentar negatif PNG 300 DPI"
           width="1000"
           height="563"
           class="w-full h-auto rounded-lg"
@@ -367,15 +405,18 @@
     </div>
 
     <h3 class="mt-0 mb-2 text-base font-bold" style="color: var(--text-primary);">
-      Contoh Isi Berkas <code>labeled.csv</code> (5 Baris Pertama)
+      Contoh Isi Berkas <code>hasil_analisis.csv</code> (Tahap 1 hingga Akhir)
     </h3>
     <div class="csv-table-wrap">
       <table class="csv-table">
         <thead>
           <tr>
             <th>comment_id</th>
+            <th>author</th>
             <th>text_raw</th>
+            <th>status_prapemrosesan</th>
             <th>text_normalized</th>
+            <th>tokens_clean</th>
             <th>sentiment</th>
             <th>confidence_score</th>
           </tr>
@@ -384,8 +425,11 @@
           {% for row in csv_preview_rows %}
             <tr>
               <td><code>{{ row.comment_id }}</code></td>
+              <td><code>{{ row.author }}</code></td>
               <td>{{ row.text_raw }}</td>
+              <td>{{ row.status_prapemrosesan }}</td>
               <td>{{ row.text_normalized }}</td>
+              <td>{{ row.tokens_clean }}</td>
               <td>
                 <span class="inline-block rounded-md px-2 py-0.5 text-xs font-bold tone-{{ row.tone }}">
                   {{ row.sentiment }}

@@ -43,7 +43,7 @@ _PACKAGE_DISPLAY_META = {
             "+1 kredit analisis (Rp 9.000/analisis)",
             "Maksimal 5.000 komentar per analisis",
             "Kredit aktif selamanya tanpa masa hangus",
-            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
+            "Termasuk 1 CSV lengkap (tahap 1 hingga berlabel), Word Cloud Positif/Negatif 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
     "RISET_5": {
@@ -56,7 +56,7 @@ _PACKAGE_DISPLAY_META = {
             "+5 kredit analisis (Rp 5.000/analisis, hemat Rp 20.000)",
             "Maksimal 5.000 komentar per analisis",
             "Kredit aktif selamanya, aman untuk riset dan revisi bertahap",
-            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
+            "Termasuk 1 CSV lengkap (tahap 1 hingga berlabel), Word Cloud Positif/Negatif 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
     "PRO_20": {
@@ -69,7 +69,7 @@ _PACKAGE_DISPLAY_META = {
             "+20 kredit analisis (Rp 3.750/analisis, hemat Rp 105.000)",
             "Maksimal 5.000 komentar per analisis",
             "Kredit aktif selamanya untuk pemakaian jangka panjang",
-            "Termasuk 3 CSV, PNG 300 DPI, dan Draf Skripsi Bab III & IV",
+            "Termasuk 1 CSV lengkap (tahap 1 hingga berlabel), Word Cloud Positif/Negatif 300 DPI, dan Draf Skripsi Bab III & IV",
         ],
     },
 }

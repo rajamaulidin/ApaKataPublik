@@ -60,11 +60,14 @@ QUOTA_SOURCE_LABELS = {
 }
 
 ASSET_FIELD_MAP = {
+    "full_csv": ("labeled_csv_path", "text/csv; charset=utf-8"),
     "raw_csv": ("raw_csv_path", "text/csv; charset=utf-8"),
     "clean_csv": ("clean_csv_path", "text/csv; charset=utf-8"),
     "labeled_csv": ("labeled_csv_path", "text/csv; charset=utf-8"),
     "chart_dist_png": ("chart_dist_png_path", "image/png"),
     "wordcloud_png": ("wordcloud_png_path", "image/png"),
+    "wordcloud_pos_png": ("wordcloud_pos_png_path", "image/png"),
+    "wordcloud_neg_png": ("wordcloud_neg_png_path", "image/png"),
 }
 
 
@@ -310,13 +313,17 @@ def job_detail(request, job_id):
     benchmark_dataset = benchmark.get("dataset", MODEL_BENCHMARK_METADATA["dataset"])
     benchmark_model = benchmark.get("model_name", MODEL_BENCHMARK_METADATA["model_name"])
 
+    def _parse_kw(raw_list) -> list[dict]:
+        return [
+            {"word": str(item[0]), "count": int(item[1])}
+            for item in (raw_list or [])[:15]
+            if isinstance(item, (list, tuple)) and len(item) >= 2
+        ]
+
     high_conf_ratio = summary.get("high_confidence_ratio")
-    top_keywords_raw = summary.get("top_keywords") or []
-    top_keywords = [
-        {"word": str(item[0]), "count": int(item[1])}
-        for item in top_keywords_raw[:15]
-        if isinstance(item, (list, tuple)) and len(item) >= 2
-    ]
+    top_keywords = _parse_kw(summary.get("top_keywords"))
+    top_keywords_positive = _parse_kw(summary.get("top_keywords_positive"))
+    top_keywords_negative = _parse_kw(summary.get("top_keywords_negative"))
 
     tone_by_label = {"Positif": "positive", "Netral": "neutral", "Negatif": "negative"}
     rep_comments_raw = summary.get("representative_comments") or []
@@ -339,9 +346,12 @@ def job_detail(request, job_id):
             }
         )
 
+    has_full_csv = bool(job.labeled_csv_path or job.raw_csv_path)
+    full_csv_asset_type = "full_csv" if job.labeled_csv_path else "raw_csv"
+
     assets_expired = bool(
         job.status == AnalysisJob.Status.COMPLETED
-        and not job.raw_csv_path
+        and not has_full_csv
         and (job.assets_expired_at is not None and job.assets_expired_at <= timezone.now())
     )
 
@@ -392,6 +402,8 @@ def job_detail(request, job_id):
             avg_confidence=job.avg_confidence,
             high_confidence_ratio=high_conf_ratio,
             top_keywords=top_keywords,
+            top_keywords_positive=top_keywords_positive,
+            top_keywords_negative=top_keywords_negative,
             representative_comments=representative_comments,
             benchmark={
                 "model_name": benchmark_model,
@@ -423,16 +435,19 @@ def job_detail(request, job_id):
             "avg_confidence_pct_display": f"{_format_id_decimal(job.avg_confidence * 100)}%" if job.avg_confidence is not None else "-",
             "high_confidence_ratio_display": f"{_format_id_decimal(high_conf_ratio)}%" if high_conf_ratio is not None else "-",
             "top_keywords": top_keywords,
+            "top_keywords_positive": top_keywords_positive,
+            "top_keywords_negative": top_keywords_negative,
             "representative_comments": representative_comments,
             "bab4_summary": job.bab4_summary,
             "thesis_bab3": thesis_drafts.get("bab3", ""),
             "thesis_bab4": thesis_drafts.get("bab4", ""),
             "assets_expired": assets_expired,
-            "has_raw_csv": bool(job.raw_csv_path),
-            "has_clean_csv": bool(job.clean_csv_path),
-            "has_labeled_csv": bool(job.labeled_csv_path),
+            "has_full_csv": has_full_csv,
+            "full_csv_asset_type": full_csv_asset_type,
             "has_chart_png": bool(job.chart_dist_png_path),
             "has_wordcloud_png": bool(job.wordcloud_png_path),
+            "has_wordcloud_pos_png": bool(job.wordcloud_pos_png_path),
+            "has_wordcloud_neg_png": bool(job.wordcloud_neg_png_path),
         }
     )
     return render(request, "dashboard/job_detail.html", context)
@@ -463,6 +478,8 @@ def download_asset(request, job_id, asset_type):
     inline_requested = request.GET.get("inline") == "1" and asset_type in (
         "chart_dist_png",
         "wordcloud_png",
+        "wordcloud_pos_png",
+        "wordcloud_neg_png",
     )
     response = FileResponse(
         file_path.open("rb"),

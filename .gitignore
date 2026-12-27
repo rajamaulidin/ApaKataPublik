@@ -8,6 +8,7 @@ venv/
 # Worktrees & tooling state
 .worktrees/
 .superpowers/
+docs/superpowers/
 anti-slop/
 
 # Python artifacts

@@ -13,10 +13,9 @@ from wordcloud import WordCloud
 
 from analyzer.formatting import fmt_id_dec as _fmt_id_dec, fmt_id_int as _fmt_id_int
 from analyzer.nlp import (
-    CLEAN_COLUMNS,
+    FULL_CSV_COLUMNS,
     LABELED_COLUMNS,
     MODEL_BENCHMARK_METADATA,
-    RAW_COLUMNS,
     SENTIMENT_LABELS,
     PreprocessingOutput,
 )
@@ -29,6 +28,22 @@ SENTIMENT_COLORS: dict[str, str] = {
     "Negatif": "#DC2626",
 }
 
+POSITIVE_WC_PALETTE: tuple[str, ...] = (
+    "#064E3B",
+    "#065F46",
+    "#047857",
+    "#059669",
+    "#15803D",
+)
+
+NEGATIVE_WC_PALETTE: tuple[str, ...] = (
+    "#7F1D1D",
+    "#991B1B",
+    "#B91C1C",
+    "#DC2626",
+    "#C2410C",
+)
+
 PLATFORM_DISPLAY_NAMES: dict[str, str] = {
     "YOUTUBE": "YouTube",
     "PLAYSTORE": "Google Play Store",
@@ -36,7 +51,17 @@ PLATFORM_DISPLAY_NAMES: dict[str, str] = {
 
 _FALLBACK_WORD_RE = re.compile(r"[a-zA-Z0-9]+")
 _CSV_TEXT_COLUMNS = frozenset(
-    {"comment_id", "author", "text", "text_raw", "text_normalized", "tokens_clean"}
+    {
+        "comment_id",
+        "author",
+        "published_at",
+        "text",
+        "text_raw",
+        "status_prapemrosesan",
+        "text_normalized",
+        "tokens_clean",
+        "sentiment",
+    }
 )
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -53,13 +78,18 @@ def _sanitize_csv_cell(value: object) -> object:
 
 @dataclass
 class GeneratedAssets:
+    full_csv_path: str
     raw_csv_path: str
     clean_csv_path: str | None
     labeled_csv_path: str | None
     chart_dist_png_path: str | None
     wordcloud_png_path: str | None
+    wordcloud_pos_png_path: str | None
+    wordcloud_neg_png_path: str | None
     bab4_summary: str
     top_keywords: list[tuple[str, int]]
+    top_keywords_positive: list[tuple[str, int]] = field(default_factory=list)
+    top_keywords_negative: list[tuple[str, int]] = field(default_factory=list)
     representative_comments: list[dict] = field(default_factory=list)
 
 
@@ -95,17 +125,85 @@ def _anonymize_author_value(value: object, author_map: dict[str, str]) -> str:
     return author_map.get(key, "Anonim")
 
 
-def _write_utf8_bom_csv(
-    df: pd.DataFrame,
-    columns: list[str],
-    dest: Path,
-    author_map: dict[str, str] | None = None,
-) -> None:
-    normalized_df = df.reindex(columns=columns).copy()
-    if author_map is not None and "author" in normalized_df.columns:
-        normalized_df["author"] = normalized_df["author"].map(
-            lambda val: _anonymize_author_value(val, author_map)
+def _safe_str(value: object) -> str:
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        return str(value)
+    return str(value)
+
+
+def _build_unified_pipeline_df(
+    prep: PreprocessingOutput,
+    labeled_df: pd.DataFrame | None,
+    author_map: dict[str, str],
+) -> pd.DataFrame:
+    """Assemble 1 unified Stage 1 -> Stage 2 -> Stage 3 DataFrame preserving all extracted rows."""
+    processed_lookup: dict[str, dict] = {}
+    source_stage_df = labeled_df if (labeled_df is not None and not labeled_df.empty) else prep.clean_df
+    if source_stage_df is not None and not source_stage_df.empty:
+        for _, row in source_stage_df.iterrows():
+            cid = _safe_str(row.get("comment_id"))
+            if cid and cid not in processed_lookup:
+                processed_lookup[cid] = {
+                    "text_normalized": _safe_str(row.get("text_normalized")),
+                    "tokens_clean": _safe_str(row.get("tokens_clean")),
+                    "sentiment": _safe_str(row.get("sentiment")) if "sentiment" in source_stage_df.columns else "",
+                    "confidence_score": (
+                        row.get("confidence_score")
+                        if ("confidence_score" in source_stage_df.columns and pd.notna(row.get("confidence_score")))
+                        else ""
+                    ),
+                }
+
+    has_explicit_statuses = len(prep.row_statuses) == len(prep.raw_df)
+    seen_texts_fallback: set[str] = set()
+    unified_rows: list[dict] = []
+
+    for idx, (_, raw_row) in enumerate(prep.raw_df.iterrows()):
+        cid = _safe_str(raw_row.get("comment_id"))
+        raw_text = _safe_str(raw_row.get("text"))
+        matched = processed_lookup.get(cid)
+
+        if has_explicit_statuses:
+            status = prep.row_statuses[idx]
+        elif matched is not None:
+            status = "Lolos Analisis"
+        else:
+            norm_key = " ".join(raw_text.lower().split())
+            if norm_key and norm_key in seen_texts_fallback:
+                status = "Duplikat"
+            else:
+                status = "Kosong/Noise"
+
+        norm_key_track = " ".join(raw_text.lower().split())
+        if norm_key_track:
+            seen_texts_fallback.add(norm_key_track)
+
+        unified_rows.append(
+            {
+                "comment_id": cid,
+                "author": _anonymize_author_value(raw_row.get("author"), author_map),
+                "published_at": _safe_str(raw_row.get("published_at")),
+                "like_count": raw_row.get("like_count"),
+                "rating": raw_row.get("rating"),
+                "text_raw": raw_text,
+                "status_prapemrosesan": status,
+                "text_normalized": matched["text_normalized"] if matched else "",
+                "tokens_clean": matched["tokens_clean"] if matched else "",
+                "sentiment": matched["sentiment"] if matched else "",
+                "confidence_score": matched["confidence_score"] if matched else "",
+            }
         )
+
+    return pd.DataFrame(unified_rows, columns=FULL_CSV_COLUMNS)
+
+
+def _write_utf8_bom_csv(df: pd.DataFrame, columns: list[str], dest: Path) -> None:
+    normalized_df = df.reindex(columns=columns).copy()
     for col in normalized_df.columns:
         if col in _CSV_TEXT_COLUMNS:
             normalized_df[col] = normalized_df[col].map(_sanitize_csv_cell)
@@ -124,6 +222,35 @@ def _extract_word_frequencies(prep: PreprocessingOutput) -> Counter[str]:
     for raw_text in prep.clean_df["text_normalized"].dropna():
         fallback_tokens.extend(_FALLBACK_WORD_RE.findall(str(raw_text).lower()))
     return Counter(fallback_tokens)
+
+
+def _extract_sentiment_word_frequencies(
+    labeled_df: pd.DataFrame | None,
+    sentiment_label: str,
+) -> Counter[str]:
+    """Extract clean keyword frequencies for a single sentiment class (Positif or Negatif)."""
+    if labeled_df is None or labeled_df.empty or "sentiment" not in labeled_df.columns:
+        return Counter()
+
+    subset = labeled_df[labeled_df["sentiment"] == sentiment_label]
+    if subset.empty:
+        return Counter()
+
+    tokens: list[str] = []
+    if "tokens_clean" in subset.columns:
+        for raw_tokens in subset["tokens_clean"].dropna():
+            tokens.extend(tok.strip().lower() for tok in str(raw_tokens).split() if tok.strip())
+
+    if tokens:
+        return Counter(tokens)
+
+    if "text_normalized" in subset.columns:
+        fallback_tokens: list[str] = []
+        for raw_text in subset["text_normalized"].dropna():
+            fallback_tokens.extend(_FALLBACK_WORD_RE.findall(str(raw_text).lower()))
+        return Counter(fallback_tokens)
+
+    return Counter()
 
 
 def _resolve_top_keywords(
@@ -232,18 +359,35 @@ def _render_distribution_chart(
         plt.close(fig)
 
 
-def _render_wordcloud(word_freqs: Counter[str], dest: Path) -> bool:
+def _palette_color_func(palette: tuple[str, ...]):
+    def _color(word, font_size, position, orientation, random_state=None, **kwargs):
+        idx = abs(hash(word)) % len(palette)
+        return palette[idx]
+
+    return _color
+
+
+def _render_wordcloud(
+    word_freqs: Counter[str],
+    dest: Path,
+    palette: tuple[str, ...] | None = None,
+) -> bool:
     if not word_freqs:
         return False
 
-    wc = WordCloud(
-        width=1600,
-        height=900,
-        background_color="white",
-        max_words=150,
-        colormap="Dark2",
-        random_state=42,
-    ).generate_from_frequencies(dict(word_freqs))
+    wc_kwargs = {
+        "width": 1600,
+        "height": 900,
+        "background_color": "white",
+        "max_words": 150,
+        "random_state": 42,
+    }
+    if palette:
+        wc_kwargs["color_func"] = _palette_color_func(palette)
+    else:
+        wc_kwargs["colormap"] = "Dark2"
+
+    wc = WordCloud(**wc_kwargs).generate_from_frequencies(dict(word_freqs))
 
     fig, ax = plt.subplots(figsize=(10, 5.625), facecolor="white")
     try:
@@ -333,6 +477,8 @@ def _build_bab4_summary(
     high_confidence_ratio: float | None,
     avg_confidence: float | None,
     top_keywords: list[tuple[str, int]],
+    top_keywords_positive: list[tuple[str, int]] | None = None,
+    top_keywords_negative: list[tuple[str, int]] | None = None,
     representative_comments: list[dict] | None = None,
 ) -> str:
     platform_label = _format_platform(platform)
@@ -344,7 +490,7 @@ def _build_bab4_summary(
             f"{_fmt_id_int(prep.raw_count)} komentar mentah. Setelah pembersihan teks, seluruh komentar "
             f"tereliminasi ({_fmt_id_int(prep.duplicate_removed_count)} duplikat dan "
             f"{_fmt_id_int(prep.empty_removed_count)} kosong/noise), sehingga tidak ada komentar bersih "
-            f"yang dapat dianalisis. Data mentah tetap tersedia pada berkas raw.csv."
+            f"yang dapat dianalisis. Seluruh catatan tahap awal tetap tersedia pada berkas hasil_analisis.csv."
         )
 
     resolved_counts = counts or {label: 0 for label in SENTIMENT_LABELS}
@@ -363,7 +509,16 @@ def _build_bab4_summary(
         dominance_clause = f"proporsi sentimen seimbang antara {joined}"
         example_heading = f"Contoh komentar ({joined}):"
 
-    if top_keywords:
+    kw_parts: list[str] = []
+    if top_keywords_positive:
+        pos_preview = ", ".join(f'"{w}" ({_fmt_id_int(f)})' for w, f in top_keywords_positive[:5])
+        kw_parts.append(f"Kata kunci dominan pada komentar Positif: {pos_preview}.")
+    if top_keywords_negative:
+        neg_preview = ", ".join(f'"{w}" ({_fmt_id_int(f)})' for w, f in top_keywords_negative[:5])
+        kw_parts.append(f"Kata kunci dominan pada komentar Negatif: {neg_preview}.")
+    if kw_parts:
+        keyword_sentence = " ".join(kw_parts)
+    elif top_keywords:
         kw_preview = ", ".join(f'"{word}" ({_fmt_id_int(freq)})' for word, freq in top_keywords[:5])
         keyword_sentence = f"Kata kunci yang paling sering muncul: {kw_preview}."
     else:
@@ -425,16 +580,20 @@ def generate_job_assets(
     avg_confidence: float | None,
     storage_root: Path,
 ) -> GeneratedAssets:
-    """Export UTF-8-BOM CSVs, 300 DPI PNG chart/wordcloud, and summary with example comments."""
+    """Export 1 unified end-to-end UTF-8-BOM CSV, 300 DPI chart, and Pos/Neg Word Clouds."""
     root = Path(storage_root)
     job_dir = root / str(job_uuid)
     job_dir.mkdir(parents=True, exist_ok=True)
 
     author_map = _build_author_pseudonym_map(prep.raw_df, prep.clean_df, labeled_df)
 
-    raw_csv_file = job_dir / "raw.csv"
-    _write_utf8_bom_csv(prep.raw_df, RAW_COLUMNS, raw_csv_file, author_map=author_map)
-    raw_csv_rel = _rel_posix(raw_csv_file, root)
+    effective_labeled_df = (
+        labeled_df if (labeled_df is not None and not labeled_df.empty) else pd.DataFrame(columns=LABELED_COLUMNS)
+    )
+    unified_df = _build_unified_pipeline_df(prep, effective_labeled_df if prep.clean_count > 0 else None, author_map)
+    full_csv_file = job_dir / "hasil_analisis.csv"
+    _write_utf8_bom_csv(unified_df, FULL_CSV_COLUMNS, full_csv_file)
+    full_csv_rel = _rel_posix(full_csv_file, root)
 
     if prep.clean_count == 0:
         bab4_summary = _build_bab4_summary(
@@ -446,27 +605,25 @@ def generate_job_assets(
             high_confidence_ratio=None,
             avg_confidence=None,
             top_keywords=[],
+            top_keywords_positive=[],
+            top_keywords_negative=[],
             representative_comments=[],
         )
         return GeneratedAssets(
-            raw_csv_path=raw_csv_rel,
+            full_csv_path=full_csv_rel,
+            raw_csv_path="",
             clean_csv_path=None,
-            labeled_csv_path=None,
+            labeled_csv_path=full_csv_rel,
             chart_dist_png_path=None,
             wordcloud_png_path=None,
+            wordcloud_pos_png_path=None,
+            wordcloud_neg_png_path=None,
             bab4_summary=bab4_summary,
             top_keywords=[],
+            top_keywords_positive=[],
+            top_keywords_negative=[],
             representative_comments=[],
         )
-
-    clean_csv_file = job_dir / "clean.csv"
-    _write_utf8_bom_csv(prep.clean_df, CLEAN_COLUMNS, clean_csv_file, author_map=author_map)
-    clean_csv_rel = _rel_posix(clean_csv_file, root)
-
-    effective_labeled_df = labeled_df if labeled_df is not None else pd.DataFrame(columns=LABELED_COLUMNS)
-    labeled_csv_file = job_dir / "labeled.csv"
-    _write_utf8_bom_csv(effective_labeled_df, LABELED_COLUMNS, labeled_csv_file, author_map=author_map)
-    labeled_csv_rel = _rel_posix(labeled_csv_file, root)
 
     counts, percentages, high_conf_ratio = _resolve_sentiment_stats(effective_labeled_df, summary)
 
@@ -482,9 +639,18 @@ def generate_job_assets(
     word_freqs = _extract_word_frequencies(prep)
     top_keywords = _resolve_top_keywords(summary, word_freqs)
 
-    wordcloud_file = job_dir / "wordcloud.png"
-    wordcloud_written = _render_wordcloud(word_freqs, wordcloud_file)
-    wordcloud_rel = _rel_posix(wordcloud_file, root) if wordcloud_written else None
+    pos_freqs = _extract_sentiment_word_frequencies(effective_labeled_df, "Positif")
+    neg_freqs = _extract_sentiment_word_frequencies(effective_labeled_df, "Negatif")
+    top_keywords_positive = pos_freqs.most_common(15)
+    top_keywords_negative = neg_freqs.most_common(15)
+
+    wc_pos_file = job_dir / "wordcloud_positive.png"
+    wc_pos_written = _render_wordcloud(pos_freqs, wc_pos_file, palette=POSITIVE_WC_PALETTE)
+    wc_pos_rel = _rel_posix(wc_pos_file, root) if wc_pos_written else None
+
+    wc_neg_file = job_dir / "wordcloud_negative.png"
+    wc_neg_written = _render_wordcloud(neg_freqs, wc_neg_file, palette=NEGATIVE_WC_PALETTE)
+    wc_neg_rel = _rel_posix(wc_neg_file, root) if wc_neg_written else None
 
     effective_avg_conf = avg_confidence
     if effective_avg_conf is None and "confidence_score" in effective_labeled_df.columns and not effective_labeled_df.empty:
@@ -503,16 +669,23 @@ def generate_job_assets(
         high_confidence_ratio=high_conf_ratio,
         avg_confidence=effective_avg_conf,
         top_keywords=top_keywords,
+        top_keywords_positive=top_keywords_positive,
+        top_keywords_negative=top_keywords_negative,
         representative_comments=representative_comments,
     )
 
     return GeneratedAssets(
-        raw_csv_path=raw_csv_rel,
-        clean_csv_path=clean_csv_rel,
-        labeled_csv_path=labeled_csv_rel,
+        full_csv_path=full_csv_rel,
+        raw_csv_path="",
+        clean_csv_path=None,
+        labeled_csv_path=full_csv_rel,
         chart_dist_png_path=chart_rel,
-        wordcloud_png_path=wordcloud_rel,
+        wordcloud_png_path=None,
+        wordcloud_pos_png_path=wc_pos_rel,
+        wordcloud_neg_png_path=wc_neg_rel,
         bab4_summary=bab4_summary,
         top_keywords=top_keywords,
+        top_keywords_positive=top_keywords_positive,
+        top_keywords_negative=top_keywords_negative,
         representative_comments=representative_comments,
     )

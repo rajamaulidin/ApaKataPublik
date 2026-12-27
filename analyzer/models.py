@@ -70,6 +70,8 @@ class AnalysisJob(models.Model):
     labeled_csv_path = models.CharField(max_length=500, null=True, blank=True)
     chart_dist_png_path = models.CharField(max_length=500, null=True, blank=True)
     wordcloud_png_path = models.CharField(max_length=500, null=True, blank=True)
+    wordcloud_pos_png_path = models.CharField(max_length=500, null=True, blank=True)
+    wordcloud_neg_png_path = models.CharField(max_length=500, null=True, blank=True)
 
     assets_expired_at = models.DateTimeField(null=True, blank=True, db_index=True)
     refunded_at = models.DateTimeField(null=True, blank=True)

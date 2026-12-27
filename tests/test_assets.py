@@ -5,6 +5,7 @@ import pytest
 
 from analyzer.nlp import (
     CLEAN_COLUMNS,
+    FULL_CSV_COLUMNS,
     LABELED_COLUMNS,
     MODEL_BENCHMARK_METADATA,
     RAW_COLUMNS,
@@ -137,11 +138,11 @@ def test_generate_job_assets_happy_path(tmp_path):
     assert isinstance(assets, GeneratedAssets)
 
     expected_rel_paths = [
-        assets.raw_csv_path,
-        assets.clean_csv_path,
+        assets.full_csv_path,
         assets.labeled_csv_path,
         assets.chart_dist_png_path,
-        assets.wordcloud_png_path,
+        assets.wordcloud_pos_png_path,
+        assets.wordcloud_neg_png_path,
     ]
     for rel_path in expected_rel_paths:
         assert rel_path is not None
@@ -149,27 +150,40 @@ def test_generate_job_assets_happy_path(tmp_path):
         assert rel_path.startswith(f"{job_uuid}/")
         assert (tmp_path / rel_path).is_file()
 
-    # Check UTF-8-BOM and exact columns for all 3 CSVs
-    csv_specs = [
-        (assets.raw_csv_path, RAW_COLUMNS, 5),
-        (assets.clean_csv_path, CLEAN_COLUMNS, 3),
-        (assets.labeled_csv_path, LABELED_COLUMNS, 3),
-    ]
-    for rel_path, expected_cols, expected_rows in csv_specs:
-        full_path = tmp_path / rel_path
-        raw_bytes = full_path.read_bytes()
-        assert raw_bytes.startswith(b"\xef\xbb\xbf")
-        df = pd.read_csv(full_path, encoding="utf-8-sig")
-        assert list(df.columns) == expected_cols
-        assert len(df) == expected_rows
+    assert assets.full_csv_path == f"{job_uuid}/hasil_analisis.csv"
+    assert assets.raw_csv_path == ""
+    assert assets.clean_csv_path is None
+    assert assets.wordcloud_png_path is None
 
-    # Check PNG headers and file sizes (> 1 KB)
-    for png_rel in (assets.chart_dist_png_path, assets.wordcloud_png_path):
+    # Check UTF-8-BOM and exact unified Stage 1 -> Stage 3 columns
+    full_path = tmp_path / assets.full_csv_path
+    raw_bytes = full_path.read_bytes()
+    assert raw_bytes.startswith(b"\xef\xbb\xbf")
+    df = pd.read_csv(full_path, encoding="utf-8-sig")
+    assert list(df.columns) == FULL_CSV_COLUMNS
+    assert len(df) == 5
+    assert list(df["status_prapemrosesan"]) == [
+        "Lolos Analisis",
+        "Lolos Analisis",
+        "Lolos Analisis",
+        "Duplikat",
+        "Kosong/Noise",
+    ]
+    assert list(df["sentiment"].fillna(""))[:3] == ["Positif", "Netral", "Negatif"]
+
+    # Check PNG headers and file sizes (> 1 KB) for distribution + Pos/Neg wordclouds
+    for png_rel in (
+        assets.chart_dist_png_path,
+        assets.wordcloud_pos_png_path,
+        assets.wordcloud_neg_png_path,
+    ):
         png_bytes = (tmp_path / png_rel).read_bytes()
         assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
         assert len(png_bytes) > 1024
 
     assert assets.top_keywords == [("aplikasi", 2), ("layan", 1), ("bagus", 1)]
+    assert dict(assets.top_keywords_positive)["bagus"] == 1
+    assert dict(assets.top_keywords_negative)["error"] == 1
 
     summary_text = assets.bab4_summary
     assert isinstance(summary_text, str) and len(summary_text) > 100
@@ -233,24 +247,31 @@ def test_generate_job_assets_zero_clean_comments(tmp_path):
         storage_root=tmp_path,
     )
 
-    assert assets.raw_csv_path == f"{job_uuid}/raw.csv"
-    assert (tmp_path / assets.raw_csv_path).is_file()
-    assert (tmp_path / assets.raw_csv_path).read_bytes().startswith(b"\xef\xbb\xbf")
-    raw_loaded = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
-    assert list(raw_loaded.columns) == RAW_COLUMNS
-    assert len(raw_loaded) == 2
+    assert assets.full_csv_path == f"{job_uuid}/hasil_analisis.csv"
+    assert (tmp_path / assets.full_csv_path).is_file()
+    assert (tmp_path / assets.full_csv_path).read_bytes().startswith(b"\xef\xbb\xbf")
+    full_loaded = pd.read_csv(tmp_path / assets.full_csv_path, encoding="utf-8-sig")
+    assert list(full_loaded.columns) == FULL_CSV_COLUMNS
+    assert len(full_loaded) == 2
+    assert list(full_loaded["status_prapemrosesan"]) == ["Kosong/Noise", "Kosong/Noise"]
 
+    assert assets.raw_csv_path == ""
     assert assets.clean_csv_path is None
-    assert assets.labeled_csv_path is None
+    assert assets.labeled_csv_path == assets.full_csv_path
     assert assets.chart_dist_png_path is None
     assert assets.wordcloud_png_path is None
+    assert assets.wordcloud_pos_png_path is None
+    assert assets.wordcloud_neg_png_path is None
     assert assets.top_keywords == []
+    assert assets.top_keywords_positive == []
+    assert assets.top_keywords_negative == []
 
     job_dir = tmp_path / job_uuid
+    assert not (job_dir / "raw.csv").exists()
     assert not (job_dir / "clean.csv").exists()
-    assert not (job_dir / "labeled.csv").exists()
     assert not (job_dir / "chart_distribution.png").exists()
-    assert not (job_dir / "wordcloud.png").exists()
+    assert not (job_dir / "wordcloud_positive.png").exists()
+    assert not (job_dir / "wordcloud_negative.png").exists()
 
     assert "Google Play Store" in assets.bab4_summary
     assert "Aplikasi Contoh" in assets.bab4_summary
@@ -332,13 +353,16 @@ def test_generate_job_assets_empty_wordcloud_tokens_falls_back_gracefully(tmp_pa
         storage_root=tmp_path,
     )
 
-    assert assets.wordcloud_png_path == f"{job_uuid}/wordcloud.png"
-    wc_bytes = (tmp_path / assets.wordcloud_png_path).read_bytes()
+    assert assets.wordcloud_pos_png_path == f"{job_uuid}/wordcloud_positive.png"
+    wc_bytes = (tmp_path / assets.wordcloud_pos_png_path).read_bytes()
     assert wc_bytes.startswith(b"\x89PNG\r\n\x1a\n")
     assert len(wc_bytes) > 1024
+    assert assets.wordcloud_neg_png_path is None
     assert assets.chart_dist_png_path == f"{job_uuid}/chart_distribution.png"
     assert (tmp_path / assets.chart_dist_png_path).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     assert len(assets.top_keywords) > 0
+    assert len(assets.top_keywords_positive) > 0
+    assert assets.top_keywords_negative == []
 
 
 def test_generate_job_assets_all_punctuation_skips_wordcloud_without_crashing(tmp_path):
@@ -490,28 +514,24 @@ def test_generate_job_assets_sanitizes_csv_formula_injection_and_formats_indones
         storage_root=tmp_path,
     )
 
-    loaded_raw = pd.read_csv(tmp_path / assets.raw_csv_path, encoding="utf-8-sig")
+    loaded_full = pd.read_csv(tmp_path / assets.full_csv_path, encoding="utf-8-sig")
     # Author column is anonymized per job (neutralizing both PII and formula payloads)
-    assert loaded_raw.loc[0, "author"] == "User_001"
-    assert loaded_raw.loc[1, "author"] == "User_002"
-    assert loaded_raw.loc[2, "author"] == "User_003"
-    assert loaded_raw.loc[0, "text"].startswith("'=")
-    assert loaded_raw.loc[1, "text"] == "'@SUM(A1:A10)"
-    assert loaded_raw.loc[2, "text"].startswith("'\t")
+    assert loaded_full.loc[0, "author"] == "User_001"
+    assert loaded_full.loc[1, "author"] == "User_002"
+    assert loaded_full.loc[2, "author"] == "User_003"
+    assert loaded_full.loc[0, "text_raw"].startswith("'=")
+    assert loaded_full.loc[1, "text_raw"] == "'@SUM(A1:A10)"
+    assert loaded_full.loc[2, "text_raw"].startswith("'\t")
     # Numeric columns must remain untampered
-    assert int(loaded_raw.loc[0, "like_count"]) == 1200
-    assert int(loaded_raw.loc[1, "like_count"]) == -1
-
-    loaded_labeled = pd.read_csv(tmp_path / assets.labeled_csv_path, encoding="utf-8-sig")
-    assert loaded_labeled.loc[0, "text_raw"].startswith("'=")
-    assert loaded_labeled.loc[0, "text_normalized"] == "'=cmd"
-    assert loaded_labeled.loc[0, "tokens_clean"] == "'+token"
-    assert float(loaded_labeled.loc[0, "confidence_score"]) == pytest.approx(0.9125)
+    assert int(loaded_full.loc[0, "like_count"]) == 1200
+    assert int(loaded_full.loc[1, "like_count"]) == -1
+    assert loaded_full.loc[0, "text_normalized"] == "'=cmd"
+    assert loaded_full.loc[0, "tokens_clean"] == "'+token"
+    assert float(loaded_full.loc[0, "confidence_score"]) == pytest.approx(0.9125)
 
     # Indonesian thousand/decimal formatting in summary
     assert "1.250 komentar mentah" in assets.bab4_summary
     assert "1.000 komentar bersih" in assets.bab4_summary
-    assert '"mantap" (1.500)' in assets.bab4_summary
     assert "0,9125 (91,25%)" in assets.bab4_summary
     assert "85,50%" in assets.bab4_summary
 

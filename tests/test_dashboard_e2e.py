@@ -357,6 +357,8 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
             "high_confidence_ratio": 84.5,
             "benchmark": dict(MODEL_BENCHMARK_METADATA),
             "top_keywords": [("bagus", 30), ("kebijakan", 20)],
+            "top_keywords_positive": [("bagus", 30), ("manfaat", 18)],
+            "top_keywords_negative": [("lambat", 12), ("keluhan", 8)],
             "representative_comments": [
                 {
                     "sentiment": "Positif",
@@ -367,11 +369,13 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
         },
         avg_confidence=0.8912,
         bab4_summary="Ringkasan hasil analisis sentimen siap salin.",
-        raw_csv_path=f"{uuid.uuid4()}/raw.csv",
-        clean_csv_path=f"{uuid.uuid4()}/clean.csv",
-        labeled_csv_path=f"{uuid.uuid4()}/labeled.csv",
+        raw_csv_path="",
+        clean_csv_path=None,
+        labeled_csv_path=f"{uuid.uuid4()}/hasil_analisis.csv",
         chart_dist_png_path=f"{uuid.uuid4()}/chart_distribution.png",
-        wordcloud_png_path=f"{uuid.uuid4()}/wordcloud.png",
+        wordcloud_png_path=None,
+        wordcloud_pos_png_path=f"{uuid.uuid4()}/wordcloud_positive.png",
+        wordcloud_neg_png_path=f"{uuid.uuid4()}/wordcloud_negative.png",
     )
 
     client.force_login(owner)
@@ -389,9 +393,14 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
     assert "Adriani" in html
     assert "Kebijakannya sangat bermanfaat bagi masyarakat luas." in html
     assert "Ringkasan Hasil Siap Salin (Bab 4)" not in html
-    assert f"/jobs/{job.id}/download/labeled_csv/" in html
+    assert "Kata Kunci Komentar Positif" in html
+    assert "Kata Kunci Komentar Negatif" in html
+    assert f"/jobs/{job.id}/download/full_csv/" in html
+    assert f"/jobs/{job.id}/download/raw_csv/" not in html
+    assert f"/jobs/{job.id}/download/clean_csv/" not in html
     assert f"/jobs/{job.id}/download/chart_dist_png/" in html
-    assert f"/jobs/{job.id}/download/wordcloud_png/" in html
+    assert f"/jobs/{job.id}/download/wordcloud_pos_png/" in html
+    assert f"/jobs/{job.id}/download/wordcloud_neg_png/" in html
 
     status_resp = client.get(f"/jobs/{job.id}/status/")
     assert status_resp.status_code == 200
@@ -881,9 +890,12 @@ def test_public_demo_page_and_thesis_drafts_without_login(client):
     assert "Adriani" in demo_html
     assert "Liu, B. (2012)" in demo_html
     assert "Wongso, W. (2020)" in demo_html
-    assert "labeled.csv" in demo_html
+    assert "hasil_analisis.csv" in demo_html
+    assert "Kata Kunci Komentar Positif" in demo_html
+    assert "Kata Kunci Komentar Negatif" in demo_html
     assert "dashboard/demo/chart_distribution.png" in demo_html
-    assert "dashboard/demo/wordcloud.png" in demo_html
+    assert "dashboard/demo/wordcloud_positive.png" in demo_html
+    assert "dashboard/demo/wordcloud_negative.png" in demo_html
     assert "doku" not in demo_html.lower()
 
     # Login page also links to /demo/
