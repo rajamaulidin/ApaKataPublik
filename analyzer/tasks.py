@@ -177,6 +177,12 @@ def run_analysis_job(job_id: str) -> str:
             if assets.top_keywords_negative:
                 sentiment_summary["top_keywords_negative"] = [[w, c] for w, c in assets.top_keywords_negative]
                 summary_updated = True
+            if assets.top_phrases_positive:
+                sentiment_summary["top_phrases_positive"] = [[p, c] for p, c in assets.top_phrases_positive]
+                summary_updated = True
+            if assets.top_phrases_negative:
+                sentiment_summary["top_phrases_negative"] = [[p, c] for p, c in assets.top_phrases_negative]
+                summary_updated = True
             if assets.representative_comments:
                 sentiment_summary["representative_comments"] = assets.representative_comments
                 summary_updated = True

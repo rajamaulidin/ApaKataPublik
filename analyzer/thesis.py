@@ -96,6 +96,8 @@ def build_thesis_drafts(
     benchmark: dict | None = None,
     top_keywords_positive: list[dict] | list[tuple[str, int]] | None = None,
     top_keywords_negative: list[dict] | list[tuple[str, int]] | None = None,
+    top_phrases_positive: list[dict] | list[tuple[str, int]] | None = None,
+    top_phrases_negative: list[dict] | list[tuple[str, int]] | None = None,
 ) -> dict[str, str]:
     """Generate ready-to-paste Indonesian thesis drafts for Bab III (Metodologi) and Bab IV (Hasil & Pembahasan)."""
     platform_meta = _resolve_platform_meta(platform)
@@ -227,8 +229,10 @@ def build_thesis_drafts(
     def _norm_kw_list(items) -> list[tuple[str, int]]:
         out: list[tuple[str, int]] = []
         for item in (items or [])[:10]:
-            if isinstance(item, dict) and "word" in item:
-                out.append((str(item["word"]), int(item.get("count", 0))))
+            if isinstance(item, dict):
+                label = item.get("word") if "word" in item else item.get("phrase")
+                if label:
+                    out.append((str(label), int(item.get("count", 0))))
             elif isinstance(item, (list, tuple)) and len(item) >= 2:
                 out.append((str(item[0]), int(item[1])))
         return out
@@ -236,6 +240,23 @@ def build_thesis_drafts(
     normalized_kw = _norm_kw_list(top_keywords)
     normalized_pos_kw = _norm_kw_list(top_keywords_positive)
     normalized_neg_kw = _norm_kw_list(top_keywords_negative)
+    normalized_pos_ph = _norm_kw_list(top_phrases_positive)
+    normalized_neg_ph = _norm_kw_list(top_phrases_negative)
+
+    phrase_sentence = ""
+    if normalized_pos_ph or normalized_neg_ph:
+        ph_parts: list[str] = []
+        if normalized_pos_ph:
+            ph_parts.append(
+                "frasa pendek Positif meliputi "
+                + ", ".join(f'"{p}" ({_fmt_int(c)} kali)' for p, c in normalized_pos_ph[:4])
+            )
+        if normalized_neg_ph:
+            ph_parts.append(
+                "frasa pendek Negatif meliputi "
+                + ", ".join(f'"{p}" ({_fmt_int(c)} kali)' for p, c in normalized_neg_ph[:4])
+            )
+        phrase_sentence = " Pada tingkat frasa (2-5 kata tanpa stemming), " + "; sedangkan ".join(ph_parts) + "."
 
     if normalized_pos_kw or normalized_neg_kw:
         pos_clause = (
@@ -254,8 +275,8 @@ def build_thesis_drafts(
         )
         kw_paragraph = (
             f"Berdasarkan frekuensi kemunculan kata pada korpus bersih setelah penghapusan stopwords "
-            f"dan stemming Sastrawi (Adriani et al., 2007), pola kata kunci dipetakan terpisah menurut "
-            f"polaritas sentimen. {pos_clause} {neg_clause} Visualisasi lengkap masing-masing kelompok "
+            f"dan stemming Sastrawi (Adriani et al., 2007), pola kata kunci khas dipetakan terpisah menurut "
+            f"polaritas sentimen. {pos_clause} {neg_clause}{phrase_sentence} Visualisasi lengkap masing-masing kelompok "
             f"disajikan pada Gambar 4.2 (Word Cloud Positif) dan Gambar 4.3 (Word Cloud Negatif)."
         )
     elif normalized_kw:

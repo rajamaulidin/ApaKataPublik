@@ -620,3 +620,87 @@ def test_summary_includes_representative_comments_matching_dominant_sentiment(
     assert expected_heading in assets.bab4_summary
     assert expected_quote in assets.bab4_summary
     assert excluded_quote not in assets.bab4_summary
+
+
+def test_contrastive_keywords_and_sentiment_phrases_separate_topic_noise(tmp_path):
+    from analyzer.assets import generate_job_assets
+    from analyzer.nlp import preprocess_comments
+
+    pos_comments = [
+        "Indonesia tetap optimis semoga ekonomi membaik cepat dan stabil!",
+        "Saham indonesia peluang bagus, semoga ekonomi membaik dan investor percaya.",
+        "Banyak orang bahas indonesia dan saham, tapi saya percaya pasar modal membaik.",
+        "Semoga ekonomi membaik terus, pemerintah makin transparan untuk pasar modal.",
+        "Investor percaya pasar modal indonesia sangat bagus untuk jangka panjang.",
+        "Semoga ekonomi membaik dan saham kembali hijau pekan depan.",
+    ]
+    neg_comments = [
+        "Saham indonesia anjlok parah, tidak percaya pemerintah lagi sekarang.",
+        "Banyak orang rugi besar, pasar saham indonesia anjlok parah sekali.",
+        "Tidak percaya pemerintah mengurus ekonomi, masalah korupsi makin parah.",
+        "Saham anjlok parah karena masalah korupsi dan kebijakan tidak jelas.",
+        "Investor asing kabur, tidak percaya pemerintah dan saham anjlok parah.",
+        "Masalah korupsi merusak kepercayaan, saham indonesia anjlok parah.",
+    ]
+    raw_records = [
+        {
+            "comment_id": f"p{i}",
+            "author": f"Pos{i}",
+            "text": text,
+            "like_count": 1,
+            "published_at": "2026-12-27T10:00:00Z",
+            "rating": None,
+        }
+        for i, text in enumerate(pos_comments, start=1)
+    ] + [
+        {
+            "comment_id": f"n{i}",
+            "author": f"Neg{i}",
+            "text": text,
+            "like_count": 1,
+            "published_at": "2026-12-27T11:00:00Z",
+            "rating": None,
+        }
+        for i, text in enumerate(neg_comments, start=1)
+    ]
+    prep = preprocess_comments(raw_records)
+    # Filler words must be stripped and 'pemerintah' must not be over-stemmed to 'perintah'
+    assert "orang" not in prep.wordcloud_tokens
+    assert "banyak" not in prep.wordcloud_tokens
+    assert "pemerintah" in prep.wordcloud_tokens
+    assert "perintah" not in prep.wordcloud_tokens
+
+    labeled_df = prep.clean_df.copy()
+    labeled_df["sentiment"] = ["Positif"] * len(pos_comments) + ["Negatif"] * len(neg_comments)
+    labeled_df["confidence_score"] = [0.92] * len(labeled_df)
+
+    assets = generate_job_assets(
+        job_uuid="contrastive-phrase-test",
+        platform="YOUTUBE",
+        source_title="Uji Kontrastif & Frasa",
+        prep=prep,
+        labeled_df=labeled_df,
+        summary={
+            "counts": {"Positif": 6, "Netral": 0, "Negatif": 6},
+            "percentages": {"Positif": 50.0, "Netral": 0.0, "Negatif": 50.0},
+            "high_confidence_ratio": 100.0,
+            "benchmark": dict(MODEL_BENCHMARK_METADATA),
+            "top_keywords": [],
+        },
+        avg_confidence=0.92,
+        storage_root=tmp_path,
+    )
+
+    pos_words = [w for w, _ in assets.top_keywords_positive[:5]]
+    neg_words = [w for w, _ in assets.top_keywords_negative[:5]]
+    assert "percaya" in pos_words or "baik" in pos_words
+    assert "anjlok" in neg_words or "korupsi" in neg_words
+    # Shared neutral topic word 'indonesia' should not sit at #1 in both lists
+    assert not (pos_words[0] == "indonesia" and neg_words[0] == "indonesia")
+
+    pos_phrases = [p for p, _ in assets.top_phrases_positive]
+    neg_phrases = [p for p, _ in assets.top_phrases_negative]
+    assert any("semoga ekonomi membaik" in p for p in pos_phrases)
+    assert any("tidak percaya pemerintah" in p or "saham anjlok parah" in p for p in neg_phrases)
+    for phrase in pos_phrases + neg_phrases:
+        assert 2 <= len(phrase.split()) <= 5

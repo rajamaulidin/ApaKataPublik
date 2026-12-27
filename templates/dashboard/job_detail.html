@@ -330,10 +330,10 @@
       {% if top_keywords_positive or top_keywords_negative or top_keywords %}
         <section class="card mb-6" aria-labelledby="keywords-heading">
           <h2 id="keywords-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
-            Kata Kunci Paling Sering Muncul (Positif vs Negatif)
+            Kata Kunci Khas Paling Sering Muncul (Positif vs Negatif)
           </h2>
           <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
-            Kata kunci diekstrak terpisah dari komentar bersentimen Positif dan Negatif setelah penghapusan stopwords serta stemming Sastrawi.
+            Diprioritaskan berdasarkan kata yang paling membedakan komentar Positif vs Negatif (bukan sekadar kata topik yang sama) setelah penyaringan stopwords dan stemming.
           </p>
           <div class="charts-grid">
             <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
@@ -372,6 +372,58 @@
               {% else %}
                 <p class="m-0 text-sm" style="color: var(--text-secondary);">
                   Belum ada kata kunci dominan pada kelompok komentar Negatif.
+                </p>
+              {% endif %}
+            </div>
+          </div>
+        </section>
+      {% endif %}
+
+      {% if top_phrases_positive or top_phrases_negative %}
+        <section class="card mb-6" aria-labelledby="phrases-heading">
+          <h2 id="phrases-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
+            Frasa Paling Sering Muncul (2-5 Kata, Positif vs Negatif)
+          </h2>
+          <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+            Potongan frasa pendek langsung dari teks ternormalisasi (tanpa pemotongan imbuhan) agar konteks pujian, negasi, dan keluhan tetap utuh terbaca.
+          </p>
+          <div class="charts-grid">
+            <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
+              <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--pos-text);">
+                Frasa Komentar Positif
+              </h3>
+              {% if top_phrases_positive %}
+                <ul class="m-0 p-0 flex flex-col gap-2" style="list-style: none;">
+                  {% for item in top_phrases_positive %}
+                    <li class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" style="background-color: var(--bg-card); border: 1px solid var(--pos-border);">
+                      <span class="font-semibold" style="color: var(--text-primary);">"{{ item.phrase }}"</span>
+                      <span class="text-xs font-bold shrink-0" style="color: var(--pos-text);">{{ item.count }}x</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                  Belum ditemukan frasa berulang yang signifikan pada komentar Positif.
+                </p>
+              {% endif %}
+            </div>
+
+            <div class="stat-box" style="background-color: var(--neg-bg); border-color: var(--neg-border);">
+              <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--neg-text);">
+                Frasa Komentar Negatif
+              </h3>
+              {% if top_phrases_negative %}
+                <ul class="m-0 p-0 flex flex-col gap-2" style="list-style: none;">
+                  {% for item in top_phrases_negative %}
+                    <li class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" style="background-color: var(--bg-card); border: 1px solid var(--neg-border);">
+                      <span class="font-semibold" style="color: var(--text-primary);">"{{ item.phrase }}"</span>
+                      <span class="text-xs font-bold shrink-0" style="color: var(--neg-text);">{{ item.count }}x</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="m-0 text-sm" style="color: var(--text-secondary);">
+                  Belum ditemukan frasa berulang yang signifikan pada komentar Negatif.
                 </p>
               {% endif %}
             </div>

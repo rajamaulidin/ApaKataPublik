@@ -126,8 +126,23 @@ def _get_stemmer():
     return stemmer
 
 
+_STEM_PROTECTED = frozenset(
+    {
+        "pemerintah",
+        "pemerintahan",
+        "kebijakan",
+        "perusahaan",
+        "masyarakat",
+        "kementerian",
+        "keuangan",
+    }
+)
+
+
 @lru_cache(maxsize=50000)
 def _stem_word(word: str) -> str:
+    if word in _STEM_PROTECTED:
+        return word
     return _get_stemmer().stem(word)
 
 

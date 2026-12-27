@@ -319,10 +319,10 @@
 
   <section class="card mb-6" aria-labelledby="keywords-heading">
     <h2 id="keywords-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
-      Kata Kunci Paling Sering Muncul (Positif vs Negatif)
+      Kata Kunci Khas Paling Sering Muncul (Positif vs Negatif)
     </h2>
     <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
-      Kata kunci dipisahkan antara komentar Positif dan Negatif agar pemicu kepuasan dan keluhan publik langsung terlihat jelas.
+      Kata kunci dipisahkan secara kontrastif antara komentar Positif dan Negatif agar pemicu kepuasan dan keluhan publik langsung terlihat jelas.
     </p>
     <div class="charts-grid">
       <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
@@ -351,6 +351,44 @@
             </span>
           {% endfor %}
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-6" aria-labelledby="phrases-heading">
+    <h2 id="phrases-heading" class="mt-0 mb-1 text-lg font-extrabold" style="color: var(--text-primary);">
+      Frasa Paling Sering Muncul (2-5 Kata, Positif vs Negatif)
+    </h2>
+    <p class="mt-0 mb-4 text-sm" style="color: var(--text-secondary);">
+      Potongan frasa pendek langsung dari teks ternormalisasi (tanpa pemotongan imbuhan) agar konteks pujian, negasi, dan keluhan tetap utuh terbaca.
+    </p>
+    <div class="charts-grid">
+      <div class="stat-box" style="background-color: var(--pos-bg); border-color: var(--pos-border);">
+        <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--pos-text);">
+          Frasa Komentar Positif
+        </h3>
+        <ul class="m-0 p-0 flex flex-col gap-2" style="list-style: none;">
+          {% for item in top_phrases_positive %}
+            <li class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" style="background-color: var(--bg-card); border: 1px solid var(--pos-border);">
+              <span class="font-semibold" style="color: var(--text-primary);">"{{ item.phrase }}"</span>
+              <span class="text-xs font-bold shrink-0" style="color: var(--pos-text);">{{ item.count }}x</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="stat-box" style="background-color: var(--neg-bg); border-color: var(--neg-border);">
+        <h3 class="mt-0 mb-3 text-base font-extrabold" style="color: var(--neg-text);">
+          Frasa Komentar Negatif
+        </h3>
+        <ul class="m-0 p-0 flex flex-col gap-2" style="list-style: none;">
+          {% for item in top_phrases_negative %}
+            <li class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" style="background-color: var(--bg-card); border: 1px solid var(--neg-border);">
+              <span class="font-semibold" style="color: var(--text-primary);">"{{ item.phrase }}"</span>
+              <span class="text-xs font-bold shrink-0" style="color: var(--neg-text);">{{ item.count }}x</span>
+            </li>
+          {% endfor %}
+        </ul>
       </div>
     </div>
   </section>

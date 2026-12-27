@@ -324,6 +324,16 @@ def job_detail(request, job_id):
     top_keywords = _parse_kw(summary.get("top_keywords"))
     top_keywords_positive = _parse_kw(summary.get("top_keywords_positive"))
     top_keywords_negative = _parse_kw(summary.get("top_keywords_negative"))
+    top_phrases_positive = [
+        {"phrase": str(item[0]), "count": int(item[1])}
+        for item in (summary.get("top_phrases_positive") or [])[:10]
+        if isinstance(item, (list, tuple)) and len(item) >= 2
+    ]
+    top_phrases_negative = [
+        {"phrase": str(item[0]), "count": int(item[1])}
+        for item in (summary.get("top_phrases_negative") or [])[:10]
+        if isinstance(item, (list, tuple)) and len(item) >= 2
+    ]
 
     tone_by_label = {"Positif": "positive", "Netral": "neutral", "Negatif": "negative"}
     rep_comments_raw = summary.get("representative_comments") or []
@@ -404,6 +414,8 @@ def job_detail(request, job_id):
             top_keywords=top_keywords,
             top_keywords_positive=top_keywords_positive,
             top_keywords_negative=top_keywords_negative,
+            top_phrases_positive=top_phrases_positive,
+            top_phrases_negative=top_phrases_negative,
             representative_comments=representative_comments,
             benchmark={
                 "model_name": benchmark_model,
@@ -437,6 +449,8 @@ def job_detail(request, job_id):
             "top_keywords": top_keywords,
             "top_keywords_positive": top_keywords_positive,
             "top_keywords_negative": top_keywords_negative,
+            "top_phrases_positive": top_phrases_positive,
+            "top_phrases_negative": top_phrases_negative,
             "representative_comments": representative_comments,
             "bab4_summary": job.bab4_summary,
             "thesis_bab3": thesis_drafts.get("bab3", ""),

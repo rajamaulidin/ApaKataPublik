@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 import re
 
@@ -50,6 +51,37 @@ PLATFORM_DISPLAY_NAMES: dict[str, str] = {
 }
 
 _FALLBACK_WORD_RE = re.compile(r"[a-zA-Z0-9]+")
+_CLAUSE_SPLIT_RE = re.compile(r"[.!?;:\n,\(\)\[\]\"/|]+")
+_PHRASE_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+# Boundary words rejected at phrase edges (negations/intensifiers like 'tidak', 'belum', 'semoga', 'terima' stay allowed at start).
+_PHRASE_START_STOPWORDS = frozenset(
+    {
+        "yang", "yg", "dan", "di", "ke", "dari", "ini", "itu", "nya", "untuk", "utk",
+        "dengan", "dgn", "pada", "pd", "atau", "juga", "jg", "sih", "nih", "dong",
+        "deh", "kok", "lah", "kah", "ya", "yah", "iya", "kalau", "kalo", "tapi", "tp",
+        "karena", "krn", "adalah", "ada", "jadi", "buat", "oleh", "sebagai", "seperti",
+        "dalam", "dlm", "bahwa", "agar", "biar", "supaya", "jika", "bila",
+        "saat", "ketika", "padahal", "namun", "tetapi", "sedangkan", "serta", "pun",
+        "saja", "aja", "doang", "cuma", "cuman", "nah", "kan", "tuh", "tu", "ni",
+        "gitu", "gini", "begitu", "begini", "wkwk", "wkwkwk", "haha", "hahaha",
+    }
+)
+_PHRASE_END_STOPWORDS = _PHRASE_START_STOPWORDS | frozenset(
+    {
+        "tidak", "tdk", "gak", "ga", "gk", "nggak", "ngga", "bukan", "bkn",
+        "belum", "blm", "jangan", "kurang", "sangat", "semoga", "mau", "bisa",
+        "harus", "akan", "sudah", "udah", "masih", "sedang", "pernah", "punya",
+        "sama", "lebih", "paling", "terlalu", "banget", "bgt", "sekali",
+    }
+)
+_PHRASE_PURE_FILLERS = _PHRASE_END_STOPWORDS | frozenset(
+    {
+        "orang", "banyak", "semua", "aku", "gue", "gw", "gua", "kamu", "lu", "lo",
+        "kita", "kami", "mereka", "saya", "anda", "dia", "beliau", "min", "mimin",
+        "bang", "mas", "mbak", "kak", "pak", "bu", "bos", "guys", "gaes", "bro",
+    }
+)
 _CSV_TEXT_COLUMNS = frozenset(
     {
         "comment_id",
@@ -90,6 +122,8 @@ class GeneratedAssets:
     top_keywords: list[tuple[str, int]]
     top_keywords_positive: list[tuple[str, int]] = field(default_factory=list)
     top_keywords_negative: list[tuple[str, int]] = field(default_factory=list)
+    top_phrases_positive: list[tuple[str, int]] = field(default_factory=list)
+    top_phrases_negative: list[tuple[str, int]] = field(default_factory=list)
     representative_comments: list[dict] = field(default_factory=list)
 
 
@@ -251,6 +285,156 @@ def _extract_sentiment_word_frequencies(
         return Counter(fallback_tokens)
 
     return Counter()
+
+
+def _rank_contrastive_keywords(
+    target_freqs: Counter[str],
+    other_freqs: Counter[str],
+    limit: int = 15,
+) -> tuple[list[tuple[str, int]], Counter[str]]:
+    """Rank keywords distinctive to target sentiment vs opposite sentiment, keeping exact raw counts."""
+    if not target_freqs:
+        return [], Counter()
+
+    if not other_freqs:
+        return target_freqs.most_common(limit), Counter(target_freqs)
+
+    total_target = sum(target_freqs.values())
+    total_other = sum(other_freqs.values())
+    vocab_size = max(1, len(set(target_freqs.keys()) | set(other_freqs.keys())))
+
+    positive_lift: list[tuple[float, int, str]] = []
+    neutral_or_shared: list[tuple[float, int, str]] = []
+    wc_weights: Counter[str] = Counter()
+
+    for word, count_t in target_freqs.items():
+        count_o = other_freqs.get(word, 0)
+        p_t = (count_t + 1.0) / (total_target + vocab_size)
+        p_o = (count_o + 1.0) / (total_other + vocab_size)
+        log_lift = math.log(p_t / p_o)
+        score = log_lift * math.log1p(count_t)
+        if log_lift > 0.05:
+            positive_lift.append((score, count_t, word))
+            wc_weights[word] = max(1, int(round(count_t * (1.0 + min(log_lift, 3.0)))))
+        else:
+            neutral_or_shared.append((score, count_t, word))
+
+    positive_lift.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    neutral_or_shared.sort(key=lambda item: (item[1], item[0]), reverse=True)
+
+    selected: list[tuple[str, int]] = [(w, c) for _, c, w in positive_lift[:limit]]
+    if len(selected) < limit:
+        remaining = limit - len(selected)
+        selected.extend((w, c) for _, c, w in neutral_or_shared[:remaining])
+
+    if not wc_weights:
+        wc_weights = Counter(target_freqs)
+    elif len(wc_weights) < 10:
+        for _, c, w in neutral_or_shared[:20]:
+            wc_weights[w] = max(1, c)
+
+    return selected, wc_weights
+
+
+def _extract_clause_ngrams(text: str, min_n: int = 2, max_n: int = 5) -> set[str]:
+    """Extract clean 2-to-5 word Indonesian phrases per comment without crossing punctuation."""
+    phrases: set[str] = set()
+    for clause in _CLAUSE_SPLIT_RE.split(text.lower()):
+        tokens = _PHRASE_TOKEN_RE.findall(clause)
+        n_toks = len(tokens)
+        if n_toks < min_n:
+            continue
+        for size in range(min_n, min(max_n, n_toks) + 1):
+            for start in range(0, n_toks - size + 1):
+                window = tokens[start : start + size]
+                if window[0] in _PHRASE_START_STOPWORDS or window[-1] in _PHRASE_END_STOPWORDS:
+                    continue
+                if any(len(tok) < 2 for tok in window):
+                    continue
+                if any(window[i] == window[i + 1] for i in range(size - 1)):
+                    continue
+                if all(tok in _PHRASE_PURE_FILLERS for tok in window):
+                    continue
+                phrases.add(" ".join(window))
+    return phrases
+
+
+def _extract_sentiment_phrases(
+    labeled_df: pd.DataFrame | None,
+    target_label: str,
+    other_label: str,
+    min_n: int = 2,
+    max_n: int = 5,
+    limit: int = 10,
+) -> list[tuple[str, int]]:
+    """Extract top recurring 2-to-5 word un-stemmed phrases distinctive to a sentiment class."""
+    if labeled_df is None or labeled_df.empty:
+        return []
+    if "sentiment" not in labeled_df.columns or "text_normalized" not in labeled_df.columns:
+        return []
+
+    target_df = labeled_df[labeled_df["sentiment"] == target_label]
+    if target_df.empty:
+        return []
+
+    target_counts: Counter[str] = Counter()
+    for raw_text in target_df["text_normalized"].dropna():
+        text = str(raw_text).strip()
+        if not text:
+            continue
+        for phrase in _extract_clause_ngrams(text, min_n=min_n, max_n=max_n):
+            target_counts[phrase] += 1
+
+    if not target_counts:
+        return []
+
+    other_df = labeled_df[labeled_df["sentiment"] == other_label]
+    other_counts: Counter[str] = Counter()
+    if not other_df.empty:
+        for raw_text in other_df["text_normalized"].dropna():
+            text = str(raw_text).strip()
+            if not text:
+                continue
+            for phrase in _extract_clause_ngrams(text, min_n=min_n, max_n=max_n):
+                other_counts[phrase] += 1
+
+    min_freq = 2 if len(target_df) >= 5 else 1
+    candidates = [(phrase, cnt) for phrase, cnt in target_counts.items() if cnt >= min_freq]
+    if not candidates and min_freq > 1:
+        candidates = list(target_counts.items())
+
+    total_t = max(1, len(target_df))
+    total_o = max(1, len(other_df))
+
+    def _phrase_score(item: tuple[str, int]) -> tuple[float, int, int]:
+        phrase, cnt = item
+        if other_df.empty:
+            return (float(cnt), len(phrase.split()), cnt)
+        o_cnt = other_counts.get(phrase, 0)
+        rate_t = (cnt + 0.5) / (total_t + 1.0)
+        rate_o = (o_cnt + 0.5) / (total_o + 1.0)
+        lift = math.log(rate_t / rate_o)
+        return (math.log1p(cnt) * (1.0 + max(-0.5, min(lift, 2.5))), cnt, len(phrase.split()))
+
+    candidates.sort(key=_phrase_score, reverse=True)
+
+    pruned: list[tuple[str, int]] = []
+    top_pool = candidates[: max(60, limit * 6)]
+    for phrase, cnt in top_pool:
+        padded = f" {phrase} "
+        subsumed = False
+        for other_phrase, other_cnt in top_pool:
+            if other_phrase == phrase or len(other_phrase) <= len(phrase):
+                continue
+            if padded in f" {other_phrase} " and other_cnt >= 0.7 * cnt:
+                subsumed = True
+                break
+        if not subsumed:
+            pruned.append((phrase, cnt))
+        if len(pruned) >= limit:
+            break
+
+    return pruned
 
 
 def _resolve_top_keywords(
@@ -479,6 +663,8 @@ def _build_bab4_summary(
     top_keywords: list[tuple[str, int]],
     top_keywords_positive: list[tuple[str, int]] | None = None,
     top_keywords_negative: list[tuple[str, int]] | None = None,
+    top_phrases_positive: list[tuple[str, int]] | None = None,
+    top_phrases_negative: list[tuple[str, int]] | None = None,
     representative_comments: list[dict] | None = None,
 ) -> str:
     platform_label = _format_platform(platform)
@@ -516,6 +702,12 @@ def _build_bab4_summary(
     if top_keywords_negative:
         neg_preview = ", ".join(f'"{w}" ({_fmt_id_int(f)})' for w, f in top_keywords_negative[:5])
         kw_parts.append(f"Kata kunci dominan pada komentar Negatif: {neg_preview}.")
+    if top_phrases_positive:
+        pos_ph = ", ".join(f'"{p}" ({_fmt_id_int(f)}x)' for p, f in top_phrases_positive[:3])
+        kw_parts.append(f"Frasa Positif yang sering muncul: {pos_ph}.")
+    if top_phrases_negative:
+        neg_ph = ", ".join(f'"{p}" ({_fmt_id_int(f)}x)' for p, f in top_phrases_negative[:3])
+        kw_parts.append(f"Frasa Negatif yang sering muncul: {neg_ph}.")
     if kw_parts:
         keyword_sentence = " ".join(kw_parts)
     elif top_keywords:
@@ -641,15 +833,17 @@ def generate_job_assets(
 
     pos_freqs = _extract_sentiment_word_frequencies(effective_labeled_df, "Positif")
     neg_freqs = _extract_sentiment_word_frequencies(effective_labeled_df, "Negatif")
-    top_keywords_positive = pos_freqs.most_common(15)
-    top_keywords_negative = neg_freqs.most_common(15)
+    top_keywords_positive, pos_wc_freqs = _rank_contrastive_keywords(pos_freqs, neg_freqs, limit=15)
+    top_keywords_negative, neg_wc_freqs = _rank_contrastive_keywords(neg_freqs, pos_freqs, limit=15)
+    top_phrases_positive = _extract_sentiment_phrases(effective_labeled_df, "Positif", "Negatif", limit=10)
+    top_phrases_negative = _extract_sentiment_phrases(effective_labeled_df, "Negatif", "Positif", limit=10)
 
     wc_pos_file = job_dir / "wordcloud_positive.png"
-    wc_pos_written = _render_wordcloud(pos_freqs, wc_pos_file, palette=POSITIVE_WC_PALETTE)
+    wc_pos_written = _render_wordcloud(pos_wc_freqs, wc_pos_file, palette=POSITIVE_WC_PALETTE)
     wc_pos_rel = _rel_posix(wc_pos_file, root) if wc_pos_written else None
 
     wc_neg_file = job_dir / "wordcloud_negative.png"
-    wc_neg_written = _render_wordcloud(neg_freqs, wc_neg_file, palette=NEGATIVE_WC_PALETTE)
+    wc_neg_written = _render_wordcloud(neg_wc_freqs, wc_neg_file, palette=NEGATIVE_WC_PALETTE)
     wc_neg_rel = _rel_posix(wc_neg_file, root) if wc_neg_written else None
 
     effective_avg_conf = avg_confidence
@@ -671,6 +865,8 @@ def generate_job_assets(
         top_keywords=top_keywords,
         top_keywords_positive=top_keywords_positive,
         top_keywords_negative=top_keywords_negative,
+        top_phrases_positive=top_phrases_positive,
+        top_phrases_negative=top_phrases_negative,
         representative_comments=representative_comments,
     )
 
@@ -687,5 +883,7 @@ def generate_job_assets(
         top_keywords=top_keywords,
         top_keywords_positive=top_keywords_positive,
         top_keywords_negative=top_keywords_negative,
+        top_phrases_positive=top_phrases_positive,
+        top_phrases_negative=top_phrases_negative,
         representative_comments=representative_comments,
     )

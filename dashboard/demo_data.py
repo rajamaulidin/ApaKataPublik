@@ -60,6 +60,24 @@ DEMO_TOP_KEYWORDS_NEGATIVE: list[tuple[str, int]] = [
     ("keluar", 31),
 ]
 
+DEMO_TOP_PHRASES_POSITIVE: list[tuple[str, int]] = [
+    ("sangat membantu transaksi harian", 64),
+    ("bayar qris cepat", 58),
+    ("transfer antarbank lancar", 49),
+    ("tampilan bersih dan mudah", 41),
+    ("verifikasi biometrik praktis", 33),
+    ("tidak pernah gagal transaksi", 27),
+]
+
+DEMO_TOP_PHRASES_NEGATIVE: list[tuple[str, int]] = [
+    ("login sidik jari lama", 44),
+    ("otp terlambat masuk", 39),
+    ("habis update sering error", 35),
+    ("loading aplikasi lambat", 29),
+    ("gagal transaksi jam sibuk", 24),
+    ("kendala jaringan terus", 19),
+]
+
 DEMO_TOP_KEYWORDS: list[tuple[str, int]] = [
     ("mudah", 241),
     ("cepat", 215),
@@ -187,6 +205,8 @@ def build_demo_context() -> dict:
     top_keywords = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS]
     top_keywords_positive = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS_POSITIVE]
     top_keywords_negative = [{"word": w, "count": c} for w, c in DEMO_TOP_KEYWORDS_NEGATIVE]
+    top_phrases_positive = [{"phrase": p, "count": c} for p, c in DEMO_TOP_PHRASES_POSITIVE]
+    top_phrases_negative = [{"phrase": p, "count": c} for p, c in DEMO_TOP_PHRASES_NEGATIVE]
 
     thesis_drafts = build_thesis_drafts(
         platform=DEMO_PLATFORM,
@@ -204,6 +224,8 @@ def build_demo_context() -> dict:
         top_keywords=top_keywords,
         top_keywords_positive=top_keywords_positive,
         top_keywords_negative=top_keywords_negative,
+        top_phrases_positive=top_phrases_positive,
+        top_phrases_negative=top_phrases_negative,
         representative_comments=DEMO_REPRESENTATIVE_COMMENTS,
         benchmark=MODEL_BENCHMARK_METADATA,
     )
@@ -255,6 +277,8 @@ def build_demo_context() -> dict:
         "top_keywords": top_keywords,
         "top_keywords_positive": top_keywords_positive,
         "top_keywords_negative": top_keywords_negative,
+        "top_phrases_positive": top_phrases_positive,
+        "top_phrases_negative": top_phrases_negative,
         "representative_comments": DEMO_REPRESENTATIVE_COMMENTS,
         "csv_preview_rows": DEMO_CSV_PREVIEW_ROWS,
         "bab4_summary": DEMO_SUMMARY_TEXT,

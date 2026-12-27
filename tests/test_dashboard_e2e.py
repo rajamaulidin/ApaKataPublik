@@ -359,6 +359,8 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
             "top_keywords": [("bagus", 30), ("kebijakan", 20)],
             "top_keywords_positive": [("bagus", 30), ("manfaat", 18)],
             "top_keywords_negative": [("lambat", 12), ("keluhan", 8)],
+            "top_phrases_positive": [("sangat bermanfaat bagi masyarakat", 14)],
+            "top_phrases_negative": [("kebijakan tidak jelas", 9)],
             "representative_comments": [
                 {
                     "sentiment": "Positif",
@@ -395,6 +397,10 @@ def test_job_detail_completed_renders_chart_benchmark_and_bab4(client):
     assert "Ringkasan Hasil Siap Salin (Bab 4)" not in html
     assert "Kata Kunci Komentar Positif" in html
     assert "Kata Kunci Komentar Negatif" in html
+    assert "Frasa Komentar Positif" in html
+    assert "Frasa Komentar Negatif" in html
+    assert "sangat bermanfaat bagi masyarakat" in html
+    assert "kebijakan tidak jelas" in html
     assert f"/jobs/{job.id}/download/full_csv/" in html
     assert f"/jobs/{job.id}/download/raw_csv/" not in html
     assert f"/jobs/{job.id}/download/clean_csv/" not in html
@@ -893,6 +899,8 @@ def test_public_demo_page_and_thesis_drafts_without_login(client):
     assert "hasil_analisis.csv" in demo_html
     assert "Kata Kunci Komentar Positif" in demo_html
     assert "Kata Kunci Komentar Negatif" in demo_html
+    assert "Frasa Komentar Positif" in demo_html
+    assert "Frasa Komentar Negatif" in demo_html
     assert "dashboard/demo/chart_distribution.png" in demo_html
     assert "dashboard/demo/wordcloud_positive.png" in demo_html
     assert "dashboard/demo/wordcloud_negative.png" in demo_html
